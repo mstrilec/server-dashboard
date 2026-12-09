@@ -9,10 +9,13 @@
   (`/` → `/host`), теку Minecraft теж лише для читання (`/mc`), дані (історія метрик) — у томі
   `dashboard-data`. Файлова система контейнера лише для читання, без capabilities, ліміт 512 МБ.
 - **socket-proxy** — єдиний шлях панелі до Docker, лише на `127.0.0.1:2375`. Дозволяє: список,
-  стан і пам'ять контейнерів, події, логи, `start`/`stop`/`restart`. Усе інше (створення
-  контейнерів, `exec`, образи, томи, мережі) — `403`.
-- Обидва контейнери мають мітку `dashboard.protected=true`: панель дозволяє їм лише
-  перезапуск, зупинити себе з панелі не можна.
+  стан і пам'ять контейнерів, події, логи, `start`, `stop`, `restart` і `kill` (`kill` іде в
+  комплекті з `ALLOW_RESTARTS`). Ці дії proxy дозволяє для **будь-якого** контейнера, включно
+  з самою панеллю і proxy. Усе інше (створення контейнерів, `exec`, образи, томи, мережі) —
+  `403`.
+- Обидва контейнери мають мітку `dashboard.protected=true`, і панель дозволяє їм лише
+  перезапуск. Це захист лише на рівні коду панелі: proxy про мітку не знає, тож будь-хто, хто
+  дістанеться до `127.0.0.1:2375` на сервері, може їх зупинити.
 - Секрети — лише в `deploy/.env` на сервері (права `600`), у git його немає.
 
 ## Встановлення (перший раз)
@@ -58,7 +61,14 @@ curl -s http://127.0.0.1:2375/containers/json                                   
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8090/api/containers              # 401
 # pokedrop не постраждав
 curl -sI https://strlts-server.taila1be08.ts.net                                           # 200
+# панель не може обійти proxy через сокет хоста: має бути EACCES
+docker exec server-dashboard-dashboard-1 node -e "require('net').connect('/host/run/docker.sock').on('error',e=>{console.log(e.code);process.exit(e.code==='EACCES'?0:1)}).on('connect',()=>{console.log('CONNECTED');process.exit(1)})"
 ```
+
+Останнє: панель працює як uid 1000 (той самий, що `maksym`) і бачить хост у `/host`, але
+без групи `docker`. Тому прямий доступ до `docker.sock` має бути заборонений (`EACCES`), інакше
+панель могла б обійти обмеження proxy. `CONNECTED` — це проблема, і її треба розібрати до
+кроків власника.
 
 Після входу (cookie через `curl -c`) знімок метрик має збігатися з хостом у межах похибки:
 RAM — `free -b`, диск — `df -B1 /`, температура — `sensors` або `/sys/class/hwmon`,
@@ -158,9 +168,7 @@ cd ~/server-dashboard && deploy/deploy.sh
   `Using Forge supplied run.sh script...`), він **перезаписує `user_jvm_args.txt`** рядком
   `$JVM_XX_OPTS -Xms8G -Xmx16G ...`. Тому в `JVM_XX_OPTS` мають бути всі флаги з
   `user_jvm_args.txt` (без `-Xms/-Xmx`), а сам файл перед стартом копіюється (крок 15.3).
-  Рішення: лишаємо `TYPE=NEOFORGE` — це перевстановлення тієї самої версії, моди й світ не
-  зачіпаються. `TYPE=CUSTOM` не підходить: сучасний NeoForge стартує через
-  `@libraries/.../unix_args.txt`, а не через один jar, який очікує `CUSTOM_SERVER`.
+  Чи погоджуємось на це — вирішує власник (крок «перед 15.4» нижче).
 - **(в) Healthcheck образу ходить на `SERVER_PORT`.** `mc-health` виконує
   `mc-monitor status --host localhost --port ${SERVER_PORT:-25565}`, тож `SERVER_PORT=25588`
   обов'язковий. Типовий healthcheck образу (`start-period=2m`) для модпаку закороткий, тому в
@@ -190,6 +198,7 @@ cd ~/minecraft-culture/allthemods
 cp -a server.properties server.properties.pre-docker
 cp -a user_jvm_args.txt user_jvm_args.txt.pre-docker
 cp -a run.sh run.sh.pre-docker
+cp -a libraries libraries.pre-docker
 ```
 
 У `server.properties` змінити лише три рядки: `enable-rcon=true`, `rcon.port=25575`,
@@ -206,6 +215,23 @@ grep -v '^[[:space:]]*#' ~/minecraft-culture/allthemods/user_jvm_args.txt.pre-do
 
 У `.env`: `RCON_PASSWORD` (той самий, що в `deploy/.env`) і `JVM_XX_OPTS` в одинарних лапках.
 Без них compose відмовиться стартувати.
+
+**[власник вирішує] перед 15.4.** Без «так» від власника переїзд зупиняється тут. Що
+станеться, якщо запустити контейнер з `TYPE=NEOFORGE` (див. (б)):
+
+- на першому старті образ завантажить інсталятор NeoForge 21.1.259 (тієї самої версії) і
+  запустить його в теці сервера: він перезапише `libraries/` і `run.sh`;
+- `user_jvm_args.txt` образ перезаписує на **кожному** старті (якщо запускає через `run.sh`) —
+  флагами з `JVM_XX_OPTS` плюс `-Xms8G -Xmx16G`;
+- `mods/`, `world/`, `config/` і `server.properties` не чіпаються (крім 3 рядків RCON з
+  кроку 15.3, які ми міняємо самі);
+- копії `libraries/`, `run.sh`, `user_jvm_args.txt` і світу зроблені на кроках 15.2–15.3,
+  тож усе повертається кроком 15.7.
+
+Якщо власник каже «ні» — контейнер не запускаємо, сервер лишається на `./run.sh`. Розглянута
+альтернатива: `TYPE=CUSTOM` з наявним стартовим скриптом, без інсталятора. Її треба окремо
+перевірити, бо `CUSTOM_SERVER` в образі очікує один jar, а NeoForge стартує через
+`@libraries/.../unix_args.txt`. Рішення записати сюди.
 
 **15.4** Запуск:
 
@@ -243,8 +269,21 @@ cd ~/minecraft-culture/allthemods
 cp server.properties.pre-docker server.properties
 cp user_jvm_args.txt.pre-docker user_jvm_args.txt
 cp run.sh.pre-docker run.sh
+mv libraries libraries.docker && cp -a libraries.pre-docker libraries
 ./run.sh    # як раніше (tmux/screen)
 ```
 
+Якщо пошкоджено світ: спершу зупинити контейнер (`docker compose stop`, як вище) або
+`./run.sh`. Пошкоджений світ не видаляти, а відсунути вбік, і повернути копію:
+
+```sh
+cd ~/minecraft-culture/allthemods
+mv world world.damaged-$(date +%Y%m%d-%H%M)
+cp -a ~/backups/world-pre-docker-20261209 world
+du -sh world ~/backups/world-pre-docker-20261209   # однаково
+```
+
+Після запуску гра відкриє світ у стані на момент кроку 15.2.
+
 **15.8** Видалити `~/backups/world-pre-docker-20261209` — лише коли власник скаже, що все
-гаразд.
+гаразд. Тоді ж можна прибрати `libraries.pre-docker`.
