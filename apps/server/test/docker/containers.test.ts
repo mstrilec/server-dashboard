@@ -45,7 +45,9 @@ function makeFake(overrides: Partial<DockerLike> = {}) {
       start: async () => void calls.push(`start:${id}`),
       stop: async (o) => void calls.push(`stop:${id}:${o?.t}`),
       restart: async (o) => void calls.push(`restart:${id}:${o?.t}`),
-      stats: async () => ({ memory_stats: { usage: 1000, stats: { inactive_file: 200 } } }),
+      stats: async () => ({
+        memory_stats: { usage: 1000, limit: 4000, stats: { inactive_file: 200 } },
+      }),
     }),
     getEvents: async () => events as unknown as NodeJS.ReadableStream,
     ...overrides,
@@ -116,6 +118,9 @@ describe('ContainerService', () => {
     svc.watch();
     await vi.advanceTimersByTimeAsync(0);
     expect((await svc.list())[0]?.memoryBytes).toBe(800);
+    const runningId = (await svc.list())[0]!.id;
+    expect(svc.memoryLimitBytes(runningId)).toBe(4000);
+    expect(svc.memoryLimitBytes('unknown')).toBeNull();
     const before = changes.length;
     events.emit('data', Buffer.from('{}'));
     await vi.advanceTimersByTimeAsync(500);

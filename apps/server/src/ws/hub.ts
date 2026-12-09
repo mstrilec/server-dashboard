@@ -3,6 +3,7 @@ import {
   ClientMessageSchema,
   type Channel,
   type ContainerSummary,
+  type McState,
   type ServerMessage,
 } from '@sd/shared';
 import type { FastifyInstance } from 'fastify';
@@ -11,6 +12,7 @@ import { isAllowedOrigin } from '../auth/origin.js';
 import type { LogsDocker } from '../docker/client.js';
 import type { ContainerService } from '../docker/containers.js';
 import { streamLogs } from '../docker/logs.js';
+import type { McService } from '../minecraft/service.js';
 import type { MetricsSampler } from '../metrics/sampler.js';
 
 const TAIL = 500;
@@ -23,6 +25,7 @@ export interface HubDeps {
   containers: ContainerService;
   sampler: MetricsSampler;
   docker: LogsDocker;
+  minecraft?: McService;
   origins: string[];
 }
 
@@ -61,11 +64,22 @@ export class Hub {
       this.publish('containers', { type: 'containers', data });
       this.reattachEnded(data);
     };
+    const mc = this.deps.minecraft;
+    const onMcState = (data: McState) => this.publish('minecraft', { type: 'minecraft', data });
+    const onMcEcho = (lines: string[]) => {
+      const id = mc?.state().containerId;
+      if (id) this.publish(`logs:${id}`, { type: 'log', containerId: id, lines });
+    };
     sampler.on('snapshot', onSnapshot);
     containers.on('change', onChange);
+    mc?.on('state', onMcState);
+    mc?.on('echo', onMcEcho);
     app.addHook('onClose', async () => {
       sampler.off('snapshot', onSnapshot);
       containers.off('change', onChange);
+      mc?.off('state', onMcState);
+      mc?.off('echo', onMcEcho);
+      mc?.stopPolling();
       this.closeAll();
     });
 
@@ -154,6 +168,10 @@ export class Hub {
       mine.add(channel);
       const data = await this.deps.containers.list();
       this.send(socket, { type: 'containers', data });
+    } else if (channel === 'minecraft' && this.deps.minecraft) {
+      mine.add(channel);
+      this.send(socket, { type: 'minecraft', data: this.deps.minecraft.state() });
+      this.deps.minecraft.startPolling(); // idempotent; the first tick emits any change
     } else if (channel.startsWith('logs:')) {
       const id = channel.slice('logs:'.length);
       // Record the subscription before awaiting so an unsubscribe in the window is honoured.
@@ -183,6 +201,12 @@ export class Hub {
     const mine = this.subs.get(socket);
     if (!mine?.delete(channel)) return;
     if (channel.startsWith('logs:')) this.leaveFeed(socket, channel.slice('logs:'.length));
+    if (channel === 'minecraft') this.stopMcPollingIfIdle();
+  }
+
+  private stopMcPollingIfIdle(): void {
+    for (const channels of this.subs.values()) if (channels.has('minecraft')) return;
+    this.deps.minecraft?.stopPolling();
   }
 
   private dropSocket(socket: WebSocket): void {
@@ -192,6 +216,7 @@ export class Hub {
     for (const channel of mine) {
       if (channel.startsWith('logs:')) this.leaveFeed(socket, channel.slice('logs:'.length));
     }
+    if (mine.has('minecraft')) this.stopMcPollingIfIdle();
   }
 
   private joinFeed(socket: WebSocket, id: string): void {
@@ -317,5 +342,6 @@ export class Hub {
   closeAll(): void {
     for (const [id, feed] of [...this.feeds]) this.destroyFeed(id, feed);
     this.subs.clear();
+    this.deps.minecraft?.stopPolling();
   }
 }

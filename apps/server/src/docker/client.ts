@@ -17,7 +17,7 @@ export interface DockerLike {
     stop(opts?: { t?: number }): Promise<unknown>;
     restart(opts?: { t?: number }): Promise<unknown>;
     stats(opts: { stream: false }): Promise<{
-      memory_stats?: { usage?: number; stats?: { inactive_file?: number } };
+      memory_stats?: { usage?: number; limit?: number; stats?: { inactive_file?: number } };
     }>;
   };
   getEvents(opts: { filters: Record<string, string[]> }): Promise<NodeJS.ReadableStream>;

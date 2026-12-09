@@ -1,10 +1,11 @@
 import { EventEmitter } from 'node:events';
-import type { ContainerSummary, MetricsSnapshot } from '@sd/shared';
+import type { ContainerSummary, McState, MetricsSnapshot } from '@sd/shared';
 import type { FastifyInstance } from 'fastify';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type WebSocket from 'ws';
 import type { ContainerService } from '../../src/docker/containers.js';
 import type { LogsDocker } from '../../src/docker/client.js';
+import type { McService } from '../../src/minecraft/service.js';
 import type { MetricsSampler } from '../../src/metrics/sampler.js';
 import * as logs from '../../src/docker/logs.js';
 import { buildLoggedInApp, buildTestApp, TEST_ORIGIN } from '../helpers.js';
@@ -264,3 +265,68 @@ async function buildLoggedInCookie(): Promise<string> {
   const { loginCookie } = await import('../helpers.js');
   return loginCookie(app!);
 }
+
+describe('ws hub minecraft channel', () => {
+  const MC_STATE = { status: 'running', containerId: 'mc1', players: [] } as unknown as McState;
+
+  async function connectMc() {
+    const f = fakes();
+    f.containers.get = async (id: string) => summary(id);
+    const mc = Object.assign(new EventEmitter(), {
+      state: () => MC_STATE,
+      startPolling: vi.fn(),
+      stopPolling: vi.fn(),
+    });
+    const logged = await buildLoggedInApp({
+      metrics: { sampler: f.sampler, history: {} as never },
+      containers: f.containers,
+      docker: f.docker,
+      minecraft: mc as unknown as McService,
+    });
+    app = logged.app;
+    const open = async () => {
+      const ws = await app!.injectWS('/api/ws', { headers: logged.headers });
+      return { ws, ...collect(ws) };
+    };
+    return { mc, open };
+  }
+
+  it('sends the state on subscribe, broadcasts changes, polls only while subscribed', async () => {
+    const { mc, open } = await connectMc();
+    const a = await open();
+    const b = await open();
+    send(a.ws, { type: 'subscribe', channel: 'minecraft' });
+    expect(await a.next()).toEqual({ type: 'minecraft', data: MC_STATE });
+    send(b.ws, { type: 'subscribe', channel: 'minecraft' });
+    expect(await b.next()).toEqual({ type: 'minecraft', data: MC_STATE });
+    expect(mc.startPolling).toHaveBeenCalled();
+
+    const changed = { ...MC_STATE, status: 'stopped' };
+    mc.emit('state', changed);
+    expect(await a.next()).toEqual({ type: 'minecraft', data: changed });
+    expect(await b.next()).toEqual({ type: 'minecraft', data: changed });
+
+    send(a.ws, { type: 'unsubscribe', channel: 'minecraft' });
+    await settle();
+    expect(mc.stopPolling).not.toHaveBeenCalled(); // b is still subscribed
+    b.ws.terminate(); // socket close counts as the last unsubscribe
+    await vi.waitFor(() => expect(mc.stopPolling).toHaveBeenCalled());
+  });
+
+  it('publishes echo lines to logs:<mcId> subscribers only', async () => {
+    vi.mocked(logs.streamLogs).mockResolvedValue(vi.fn());
+    const { mc, open } = await connectMc();
+    const a = await open();
+    const other = await open();
+    send(a.ws, { type: 'subscribe', channel: 'logs:mc1' });
+    await settle();
+    mc.emit('echo', ['[Панель] op Oleh', 'Made Oleh a server operator']);
+    expect(await a.next()).toEqual({
+      type: 'log',
+      containerId: 'mc1',
+      lines: ['[Панель] op Oleh', 'Made Oleh a server operator'],
+    });
+    await settle();
+    expect(other.msgs).toEqual([]);
+  });
+});

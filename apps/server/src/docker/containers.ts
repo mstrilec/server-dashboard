@@ -42,6 +42,7 @@ export interface ContainerServiceOptions {
 
 export class ContainerService extends EventEmitter {
   private readonly memory = new Map<string, number | null>();
+  private readonly memoryLimit = new Map<string, number | null>();
   private statsTimer: NodeJS.Timeout | null = null;
   private resubTimer: NodeJS.Timeout | null = null;
   private stream: NodeJS.ReadableStream | null = null;
@@ -61,6 +62,7 @@ export class ContainerService extends EventEmitter {
     const infos = await this.docker.listContainers({ all: true });
     const live = new Set(infos.map((i) => i.Id));
     for (const id of this.memory.keys()) if (!live.has(id)) this.memory.delete(id);
+    for (const id of this.memoryLimit.keys()) if (!live.has(id)) this.memoryLimit.delete(id);
     return Promise.all(
       infos.map(async (info) => {
         const details = await this.docker
@@ -91,6 +93,11 @@ export class ContainerService extends EventEmitter {
       protected: labels['dashboard.protected'] === 'true',
       kind: labels['dashboard.kind'] === 'minecraft' ? 'minecraft' : null,
     };
+  }
+
+  /** Memory limit (bytes) from the last stats refresh; null when unknown. */
+  memoryLimitBytes(id: string): number | null {
+    return this.memoryLimit.get(id) ?? null;
   }
 
   async get(id: string): Promise<ContainerSummary | null> {
@@ -197,9 +204,11 @@ export class ContainerService extends EventEmitter {
               info.Id,
               usage === undefined ? null : usage - (s.memory_stats?.stats?.inactive_file ?? 0),
             );
+            this.memoryLimit.set(info.Id, s.memory_stats?.limit ?? null);
           } catch {
             // Container vanished between list and stats.
             this.memory.delete(info.Id);
+            this.memoryLimit.delete(info.Id);
           }
         }),
       );

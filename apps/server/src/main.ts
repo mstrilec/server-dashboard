@@ -1,10 +1,14 @@
 import { mkdirSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
 import { createDocker } from './docker/client.js';
 import { ContainerService } from './docker/containers.js';
 import { createMetricsSource } from './metrics/collector.js';
+import { McService } from './minecraft/service.js';
+import { isPortInUse } from './minecraft/port-check.js';
+import { createRcon } from './minecraft/rcon.js';
 import { MetricsHistory } from './metrics/history.js';
 import { MetricsSampler } from './metrics/sampler.js';
 
@@ -22,9 +26,37 @@ const containers = new ContainerService(docker, {
   logger: { warn: (obj, msg) => app.log.warn(obj, msg) },
 });
 
-const app = await buildApp({ config, metrics: { sampler, history }, containers, docker });
+const rcon = createRcon(config.rcon);
+/** ops.json is written by the game; a missing or unreadable file just means "nobody is op". */
+async function readOps(): Promise<string[]> {
+  try {
+    const parsed: unknown = JSON.parse(await readFile(join(config.mcDataDir, 'ops.json'), 'utf8'));
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((e: unknown) => {
+      const name = (e as { name?: unknown } | null)?.name;
+      return typeof name === 'string' ? [name] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+const minecraft = new McService({
+  containers,
+  rcon,
+  portInUse: (p) => isPortInUse(p),
+  readOps,
+  mcPort: config.mcPort,
+  logger: {
+    debug: (obj, msg) => app.log.debug(obj, msg),
+    warn: (obj, msg) => app.log.warn(obj as object, msg),
+  },
+});
+
+const app = await buildApp({ config, metrics: { sampler, history }, containers, docker, minecraft });
 app.addHook('onClose', async () => {
   sampler.stop();
+  minecraft.stopPolling();
+  await rcon.close();
   containers.unwatch();
   history.close();
 });
