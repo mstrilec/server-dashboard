@@ -13,10 +13,11 @@ import { TeleportForm } from './TeleportForm';
 /** Same as the console's scrollback. */
 const LOG_LINES = 5000;
 
+// Start and restart return before Minecraft has loaded (1–3 min): say it is under way.
 const DONE: Record<McAction, string> = {
-  start: 'Minecraft запускається',
+  start: 'Запускається…',
   stop: 'Зупинено',
-  restart: 'Перезапущено',
+  restart: 'Перезапускається…',
 };
 
 function NotCreated() {

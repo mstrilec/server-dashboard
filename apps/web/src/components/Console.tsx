@@ -6,12 +6,28 @@ import { cn } from '../lib/cn';
 
 export type LineKind = 'panel' | 'error' | 'warn' | 'join' | null;
 
-/** Which highlight a log line gets; the panel's own echo wins over everything. */
+// A leading "[19:14:40]" or NeoForge's "[09Dec2026 19:14:40.123]".
+const TIMESTAMP = /^\[[^\]]*\d{2}:\d{2}:\d{2}[^\]]*\]/;
+// The level tag right after the timestamp: "[Server thread/WARN]".
+const LEVEL = /^\s*\[[^\]]*\/(WARN|ERROR)\]/;
+// "…]: Oleh joined the game" — a nick, not chat ("<Oleh> joined the game").
+const JOINED = /\]: [A-Za-z0-9_]{1,16} joined the game$/;
+// C0 and C1 controls: xterm reads 0x9b as CSI and 0x9d as OSC, like ESC [ and ESC ].
+// eslint-disable-next-line no-control-regex
+const RAW_CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
+
+/**
+ * Which highlight a log line gets. Only the server's own parts count (the
+ * panel echo that starts the line, the level tag, the join message), so a
+ * player typing «[Панель]» or «ERROR» in chat stays plain.
+ */
 export function classifyLine(line: string): LineKind {
-  if (line.includes('[Панель]')) return 'panel';
-  if (/\bERROR\b/.test(line)) return 'error';
-  if (/\bWARN\b/.test(line)) return 'warn';
-  if (line.includes('joined the game')) return 'join';
+  if (line.startsWith('[Панель] ')) return 'panel';
+  const rest = line.replace(TIMESTAMP, '');
+  const level = LEVEL.exec(rest)?.[1];
+  if (level === 'ERROR') return 'error';
+  if (level === 'WARN') return 'warn';
+  if (JOINED.test(rest)) return 'join';
   return null;
 }
 
@@ -21,11 +37,6 @@ export interface ConsolePalette {
   red: string;
   dim: string;
 }
-
-// A leading "[19:14:40]" or NeoForge's "[09Dec2026 19:14:40.123]".
-const TIMESTAMP = /^\[[^\]]*\d{2}:\d{2}:\d{2}[^\]]*\]/;
-// eslint-disable-next-line no-control-regex
-const RAW_CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f]/g;
 
 function sgr(hex: string): string {
   const v = hex.trim().replace('#', '');
@@ -43,7 +54,7 @@ export function colorizeLine(line: string, palette: ConsolePalette): string {
   const clean = line.replace(RAW_CONTROL, '');
   const stamp = TIMESTAMP.exec(clean)?.[0] ?? '';
   const rest = clean.slice(stamp.length);
-  const kind = classifyLine(rest);
+  const kind = classifyLine(clean);
   const color =
     kind === 'panel' || kind === 'warn'
       ? palette.lamp

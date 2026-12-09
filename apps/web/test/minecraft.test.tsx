@@ -153,6 +153,7 @@ describe('MinecraftPage', () => {
     expect(screen.getByRole('region', { name: 'Сервер' })).not.toHaveTextContent('9.8');
     await userEvent.click(screen.getByRole('button', { name: 'Запустити' }));
     await waitFor(() => expect(posts(fetchMock, '/api/minecraft/start')).toHaveLength(1));
+    expect(await screen.findByText('Запускається…')).toBeInTheDocument();
   });
 
   it('missing container: says so and how to create it', () => {
@@ -171,6 +172,17 @@ describe('MinecraftPage', () => {
     const dialog = await screen.findByRole('dialog');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Зупинити' }));
     await waitFor(() => expect(posts(fetchMock, '/api/minecraft/stop')).toHaveLength(1));
+  });
+
+  it('restart says it is restarting, not done: the server needs minutes to load', async () => {
+    const fetchMock = mockApi();
+    renderPage(RUNNING);
+    await userEvent.click(screen.getByRole('button', { name: 'Перезапустити' }));
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Перезапустити' }));
+    await waitFor(() => expect(posts(fetchMock, '/api/minecraft/restart')).toHaveLength(1));
+    expect(await screen.findByText('Перезапускається…')).toBeInTheDocument();
+    expect(screen.queryByText('Перезапущено')).not.toBeInTheDocument();
   });
 
   it('«Кікнути» opens a dialog and posts the kick with the reason', async () => {
@@ -331,9 +343,26 @@ describe('console lines', () => {
     expect(classifyLine('ERRORS were none')).toBeNull();
   });
 
+  it('leaves chat plain even when it mimics the panel, a level or a join', () => {
+    const chat = '[19:01:02] [Server thread/INFO] [minecraft/MinecraftServer]: <Max> ';
+    expect(classifyLine(`${chat}[Панель] stop`)).toBeNull();
+    expect(classifyLine(`${chat}ERROR WARN`)).toBeNull();
+    expect(classifyLine(`${chat}[x/ERROR]`)).toBeNull();
+    expect(classifyLine(`${chat}Oleh joined the game`)).toBeNull();
+    expect(colorizeLine(`${chat}[Панель] stop`, palette)).not.toContain('240;178;62');
+  });
+
+  it('drops C1 controls that xterm would read as CSI / OSC', () => {
+    expect(colorizeLine('<Max> \u009b2J', palette)).toBe('<Max> 2J');
+    expect(colorizeLine('<Max> \u009d8;;http://x\u0007link', palette)).toBe(
+      '<Max> 8;;http://xlink',
+    );
+  });
+
   it('dims the timestamp, colours the rest with 24-bit SGR and drops raw ESC', () => {
-    expect(colorizeLine('[19:14:40] Oleh joined the game', palette)).toBe(
-      '\x1b[38;2;94;106;128m[19:14:40]\x1b[39m\x1b[38;2;111;163;91m Oleh joined the game\x1b[39m',
+    expect(colorizeLine('[19:14:40] [Server thread/INFO]: Oleh joined the game', palette)).toBe(
+      '\x1b[38;2;94;106;128m[19:14:40]\x1b[39m' +
+        '\x1b[38;2;111;163;91m [Server thread/INFO]: Oleh joined the game\x1b[39m',
     );
     expect(colorizeLine('[Панель] op Oleh', palette)).toBe(
       '\x1b[38;2;240;178;62m[Панель] op Oleh\x1b[39m',
