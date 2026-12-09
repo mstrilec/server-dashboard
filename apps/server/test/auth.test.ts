@@ -309,6 +309,32 @@ describe('session', () => {
     expect(lines.length).toBeGreaterThan(0);
   });
 
+  it('default-deny cannot be bypassed with percent-encoded paths', async () => {
+    const a = await buildApp({ logger: false, config: await makeTestConfig() });
+    apps.push(a);
+    a.get('/api/secret', async () => ({ leaked: true }));
+    await a.ready();
+    const cookie = extractSessionCookie((await login(a, TEST_PASSWORD)).headers['set-cookie']);
+    expect((await a.inject({ method: 'GET', url: '/api/secret' })).statusCode).toBe(401);
+    for (const url of ['/%61pi/secret', '/api/%73ecret', '/%41pi/secret']) {
+      const res = await a.inject({ method: 'GET', url });
+      expect(res.statusCode, url).toBe(401);
+      expect(res.body).not.toContain('leaked');
+    }
+    // Malformed escapes are rejected by Fastify itself before any route runs.
+    expect((await a.inject({ method: 'GET', url: '/%zz/api' })).statusCode).toBe(400);
+    // Double-encoded is decoded only once by the router, so it never reaches /api/secret.
+    const twice = await a.inject({ method: 'GET', url: '/%2561pi/secret' });
+    expect(twice.statusCode).toBe(404);
+    expect(twice.body).not.toContain('leaked');
+    // An encoded form of an allowlisted path gets no special public access.
+    expect((await a.inject({ method: 'GET', url: '/%61pi/health' })).statusCode).toBe(401);
+    expect((await a.inject({ method: 'GET', url: '/api/%68ealth' })).statusCode).toBe(401);
+    // With a session the encoded path reaches the route, as before.
+    const ok = await a.inject({ method: 'GET', url: '/%61pi/secret', headers: { cookie } });
+    expect(ok.statusCode).toBe(200);
+  });
+
   it('/api/health needs no session', async () => {
     const a = await app();
     const res = await a.inject({ method: 'GET', url: '/api/health' });
@@ -371,6 +397,13 @@ describe('static web', () => {
     expect(asset.body).toContain('console.log');
     const api = await a.inject({ method: 'GET', url: '/api/nope' });
     expect(api.statusCode).toBe(401); // /api is default-deny, never the SPA
+    const encoded = await a.inject({ method: 'GET', url: '/%61pi/x' });
+    expect(encoded.statusCode).toBe(401);
+    expect(encoded.body).not.toContain('spa');
+    const cookie = extractSessionCookie((await login(a, TEST_PASSWORD)).headers['set-cookie']);
+    const encodedAuthed = await a.inject({ method: 'GET', url: '/%61pi/x', headers: { cookie } });
+    expect(encodedAuthed.statusCode).toBe(404);
+    expect(encodedAuthed.body).not.toContain('spa');
     expect(api.headers['content-type']).toContain('application/json');
   });
 

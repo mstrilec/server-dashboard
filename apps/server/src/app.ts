@@ -3,7 +3,7 @@ import { join } from 'node:path';
 import fastifyStatic from '@fastify/static';
 import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
 import { originGuard } from './auth/origin.js';
-import { registerSession } from './auth/session.js';
+import { classifyPath, registerSession } from './auth/session.js';
 import type { Config } from './config.js';
 import { registerAuthRoutes } from './routes/auth.js';
 
@@ -16,7 +16,7 @@ export interface AppDeps {
 async function registerWeb(app: FastifyInstance, webDist: string): Promise<void> {
   await app.register(fastifyStatic, { root: webDist });
   app.setNotFoundHandler(async (request, reply) => {
-    const isPage = request.method === 'GET' && !request.url.startsWith('/api/');
+    const isPage = request.method === 'GET' && !classifyPath(request.url).isApi;
     if (isPage && (await stat(join(webDist, 'index.html')).catch(() => null))) {
       return reply.sendFile('index.html');
     }

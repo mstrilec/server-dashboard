@@ -18,6 +18,23 @@ export const SESSION_COOKIE = 'sd_session';
 const UNAUTHORIZED = { error: 'unauthorized', message: 'Потрібно увійти' };
 // /api/auth/me must stay reachable: it answers 401/204 itself.
 const PUBLIC_API = new Set(['GET /api/health', 'POST /api/auth/login', 'GET /api/auth/me']);
+/**
+ * Fastify decodes percent-escapes before routing (/%61pi/x reaches /api/x), so access decisions
+ * must be made on the decoded path. Fails closed: an undecodable path is treated as /api.
+ */
+export function classifyPath(url: string): { path: string; isApi: boolean; escaped: boolean } {
+  const raw = url.split('?')[0]!;
+  const escaped = raw.includes('%');
+  let path = raw;
+  try {
+    path = decodeURIComponent(raw);
+  } catch {
+    return { path: raw, isApi: true, escaped };
+  }
+  const lower = path.toLowerCase();
+  return { path, isApi: lower === '/api' || lower.startsWith('/api/'), escaped };
+}
+
 const THIRTY_DAYS = 30 * 24 * 60 * 60;
 
 export async function registerSession(app: FastifyInstance, config: Config): Promise<void> {
@@ -42,8 +59,10 @@ export async function registerSession(app: FastifyInstance, config: Config): Pro
 
   // Default-deny: every /api/* request needs a session except this allowlist.
   app.addHook('onRequest', async (request, reply) => {
-    const path = request.url.split('?')[0]!;
-    if (!path.startsWith('/api/') || PUBLIC_API.has(`${request.method} ${path}`)) return;
+    const { path, isApi, escaped } = classifyPath(request.url);
+    if (!isApi) return;
+    // Allowlist matches only the literal, unescaped path.
+    if (!escaped && PUBLIC_API.has(`${request.method} ${path}`)) return;
     if (request.session.get('authed') !== true) return reply.code(401).send(UNAUTHORIZED);
   });
 
