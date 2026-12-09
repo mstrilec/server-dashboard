@@ -15,6 +15,9 @@ declare module 'fastify' {
 }
 
 export const SESSION_COOKIE = 'sd_session';
+const UNAUTHORIZED = { error: 'unauthorized', message: 'Потрібно увійти' };
+// /api/auth/me must stay reachable: it answers 401/204 itself.
+const PUBLIC_API = new Set(['GET /api/health', 'POST /api/auth/login', 'GET /api/auth/me']);
 const THIRTY_DAYS = 30 * 24 * 60 * 60;
 
 export async function registerSession(app: FastifyInstance, config: Config): Promise<void> {
@@ -37,9 +40,16 @@ export async function registerSession(app: FastifyInstance, config: Config): Pro
     request.session.options({ secure: request.protocol === 'https' });
   });
 
+  // Default-deny: every /api/* request needs a session except this allowlist.
+  app.addHook('onRequest', async (request, reply) => {
+    const path = request.url.split('?')[0]!;
+    if (!path.startsWith('/api/') || PUBLIC_API.has(`${request.method} ${path}`)) return;
+    if (request.session.get('authed') !== true) return reply.code(401).send(UNAUTHORIZED);
+  });
+
   app.decorate('requireSession', async (request: FastifyRequest, reply: FastifyReply) => {
     if (request.session.get('authed') !== true) {
-      return reply.code(401).send({ error: 'unauthorized', message: 'Потрібно увійти' });
+      return reply.code(401).send(UNAUTHORIZED);
     }
   });
 }

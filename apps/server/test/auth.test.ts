@@ -73,6 +73,15 @@ describe('loadConfig', () => {
     expect(loadConfig(valid).port).toBe(8090);
   });
 
+  it('rejects a hash that is not argon2 (e.g. $ mangled by env_file)', () => {
+    expect(() => loadConfig({ ...valid, DASHBOARD_PASSWORD_HASH: 'argon2idv=19m=65536' })).toThrow(
+      /DASHBOARD_PASSWORD_HASH/,
+    );
+    expect(() => loadConfig({ ...valid, DASHBOARD_PASSWORD_HASH: 'plaintext' })).toThrow(
+      /DASHBOARD_PASSWORD_HASH/,
+    );
+  });
+
   it('rejects a non-numeric port', () => {
     expect(() => loadConfig({ ...valid, PORT: 'abc' })).toThrow(/PORT/);
   });
@@ -84,7 +93,7 @@ describe('password hashing', () => {
     expect(hash).toMatch(/^\$argon2id\$/);
     expect(await verifyPassword(hash, 'hunter2')).toBe(true);
     expect(await verifyPassword(hash, 'hunter3')).toBe(false);
-    expect(await verifyPassword('not-a-hash', 'hunter2')).toBe(false);
+    await expect(verifyPassword('not-a-hash', 'hunter2')).rejects.toThrow();
   });
 });
 
@@ -266,6 +275,40 @@ describe('session', () => {
     expect(res.json()).toEqual({ ok: true });
   });
 
+  it('default-deny: unknown /api paths and logout need a session', async () => {
+    const a = await app();
+    const unknown = await a.inject({ method: 'GET', url: '/api/whatever' });
+    expect(unknown.statusCode).toBe(401);
+    expect(unknown.json()).toEqual({ error: 'unauthorized', message: 'Потрібно увійти' });
+    const logout = await a.inject({
+      method: 'POST',
+      url: '/api/auth/logout',
+      headers: { origin: TEST_ORIGIN },
+    });
+    expect(logout.statusCode).toBe(401);
+    const cookie = extractSessionCookie((await login(a, TEST_PASSWORD)).headers['set-cookie']);
+    const authed = await a.inject({ method: 'GET', url: '/api/whatever', headers: { cookie } });
+    expect(authed.statusCode).toBe(404);
+  });
+
+  it('a corrupt stored hash is a 500 that is logged, not a silent wrong-password', async () => {
+    const lines: string[] = [];
+    const stream = new Writable({
+      write(chunk, _enc, cb) {
+        lines.push(String(chunk));
+        cb();
+      },
+    });
+    const a = await app({
+      logger: { level: 'error', stream },
+      config: { passwordHash: 'garbage' },
+    });
+    const res = await login(a, 'whatever');
+    expect(res.statusCode).toBe(500);
+    expect(res.json().error).toBe('internal');
+    expect(lines.length).toBeGreaterThan(0);
+  });
+
   it('/api/health needs no session', async () => {
     const a = await app();
     const res = await a.inject({ method: 'GET', url: '/api/health' });
@@ -312,7 +355,7 @@ describe('origin check', () => {
 });
 
 describe('static web', () => {
-  it('serves index.html for SPA paths but 404 JSON for unknown /api paths', async () => {
+  it('serves index.html for SPA paths but never for /api paths', async () => {
     const dir = await mkdtemp(join(tmpdir(), 'sd-web-'));
     await writeFile(join(dir, 'index.html'), '<!doctype html><title>spa</title>');
     await writeFile(join(dir, 'app.js'), 'console.log(1)');
@@ -327,7 +370,7 @@ describe('static web', () => {
     const asset = await a.inject({ method: 'GET', url: '/app.js' });
     expect(asset.body).toContain('console.log');
     const api = await a.inject({ method: 'GET', url: '/api/nope' });
-    expect(api.statusCode).toBe(404);
+    expect(api.statusCode).toBe(401); // /api is default-deny, never the SPA
     expect(api.headers['content-type']).toContain('application/json');
   });
 

@@ -21,7 +21,12 @@ const nonEmpty = z.string().min(1);
 
 const EnvSchema = z.object({
   PORT: port.default(8090),
-  DASHBOARD_PASSWORD_HASH: nonEmpty,
+  DASHBOARD_PASSWORD_HASH: z
+    .string()
+    .regex(
+      /^\$argon2(id|i|d)\$/,
+      'має бути argon2-хеш (почати з $argon2id$; перевір екранування $ в .env/compose)',
+    ),
   SESSION_SECRET: z.string().regex(/^[0-9a-fA-F]{64}$/, 'має бути 64 hex-символи'),
   DASHBOARD_ORIGINS: nonEmpty,
   DOCKER_URL: nonEmpty.default('http://127.0.0.1:2375'),
