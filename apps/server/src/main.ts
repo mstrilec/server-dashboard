@@ -17,11 +17,12 @@ const sampler = new MetricsSampler(createMetricsSource(config.hostRoot), history
   logger: { warn: (obj, msg) => app.log.warn(obj, msg) },
 });
 
-const containers = new ContainerService(createDocker(config.dockerUrl), {
+const docker = createDocker(config.dockerUrl);
+const containers = new ContainerService(docker, {
   logger: { warn: (obj, msg) => app.log.warn(obj, msg) },
 });
 
-const app = await buildApp({ config, metrics: { sampler, history }, containers });
+const app = await buildApp({ config, metrics: { sampler, history }, containers, docker });
 app.addHook('onClose', async () => {
   sampler.stop();
   containers.unwatch();

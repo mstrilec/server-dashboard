@@ -5,12 +5,14 @@ import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastif
 import { originGuard } from './auth/origin.js';
 import { classifyPath, registerSession } from './auth/session.js';
 import type { Config } from './config.js';
+import type { LogsDocker } from './docker/client.js';
 import type { ContainerService } from './docker/containers.js';
 import type { MetricsHistory } from './metrics/history.js';
 import type { MetricsSampler } from './metrics/sampler.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerContainerRoutes } from './routes/containers.js';
 import { registerMetricsRoutes } from './routes/metrics.js';
+import { Hub } from './ws/hub.js';
 
 /** Services from later tasks are added here as optional fields (fakes in tests). */
 export interface AppDeps {
@@ -18,6 +20,8 @@ export interface AppDeps {
   logger?: FastifyServerOptions['logger'];
   metrics?: { sampler: MetricsSampler; history: MetricsHistory };
   containers?: ContainerService;
+  /** Needed (with metrics and containers) for the realtime hub. */
+  docker?: LogsDocker;
 }
 
 async function registerWeb(app: FastifyInstance, webDist: string): Promise<void> {
@@ -57,6 +61,14 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerAuthRoutes(app, config);
   if (deps.metrics) await registerMetricsRoutes(app, deps.metrics.history);
   if (deps.containers) await registerContainerRoutes(app, deps.containers);
+  if (deps.metrics && deps.containers && deps.docker) {
+    await new Hub({
+      containers: deps.containers,
+      sampler: deps.metrics.sampler,
+      docker: deps.docker,
+      origins: config.origins,
+    }).register(app);
+  }
   // Later tasks register their routes here when their service is present in deps.
   if (config.webDist) await registerWeb(app, config.webDist);
 

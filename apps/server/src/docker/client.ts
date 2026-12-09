@@ -23,11 +23,31 @@ export interface DockerLike {
   getEvents(opts: { filters: Record<string, string[]> }): Promise<NodeJS.ReadableStream>;
 }
 
-export function createDocker(url: string): DockerLike {
+/** The extra dockerode surface used for log streaming. */
+export interface LogsDocker {
+  getContainer(id: string): {
+    inspect(): Promise<{ Config?: { Tty?: boolean } }>;
+    logs(opts: {
+      follow: true;
+      stdout: true;
+      stderr: true;
+      tail: number;
+    }): Promise<NodeJS.ReadableStream>;
+  };
+  modem: {
+    demuxStream(
+      stream: NodeJS.ReadableStream,
+      stdout: NodeJS.WritableStream,
+      stderr: NodeJS.WritableStream,
+    ): void;
+  };
+}
+
+export function createDocker(url: string): DockerLike & LogsDocker {
   const u = new URL(url);
   return new Docker({
     host: u.hostname,
     port: Number(u.port || 2375),
     protocol: 'http',
-  }) as unknown as DockerLike;
+  }) as unknown as DockerLike & LogsDocker;
 }
