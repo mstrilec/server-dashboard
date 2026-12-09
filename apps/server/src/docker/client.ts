@@ -1,0 +1,33 @@
+import Docker from 'dockerode';
+
+/** Exactly the dockerode surface the dashboard uses, so tests can pass plain fakes. */
+export interface DockerLike {
+  listContainers(opts: { all: boolean }): Promise<
+    Array<{
+      Id: string;
+      Names: string[];
+      State: string;
+      Status: string;
+      Labels?: Record<string, string>;
+    }>
+  >;
+  getContainer(id: string): {
+    inspect(): Promise<{ State?: { StartedAt?: string; ExitCode?: number } }>;
+    start(): Promise<unknown>;
+    stop(opts?: { t?: number }): Promise<unknown>;
+    restart(opts?: { t?: number }): Promise<unknown>;
+    stats(opts: { stream: false }): Promise<{
+      memory_stats?: { usage?: number; stats?: { inactive_file?: number } };
+    }>;
+  };
+  getEvents(opts: { filters: Record<string, string[]> }): Promise<NodeJS.ReadableStream>;
+}
+
+export function createDocker(url: string): DockerLike {
+  const u = new URL(url);
+  return new Docker({
+    host: u.hostname,
+    port: Number(u.port || 2375),
+    protocol: 'http',
+  }) as unknown as DockerLike;
+}

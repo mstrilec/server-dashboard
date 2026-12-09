@@ -1,0 +1,210 @@
+import { EventEmitter } from 'node:events';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { DockerLike } from '../../src/docker/client.js';
+import {
+  ContainerNotFoundError,
+  ContainerService,
+  ProtectedContainerError,
+} from '../../src/docker/containers.js';
+import { buildLoggedInApp, buildTestApp, TEST_ORIGIN } from '../helpers.js';
+
+const PROTECTED_ID = 'p'.repeat(64);
+const MC_ID = 'm'.repeat(64);
+
+function makeFake(overrides: Partial<DockerLike> = {}) {
+  const calls: string[] = [];
+  const events = new EventEmitter();
+  const fake: DockerLike = {
+    listContainers: async (): ReturnType<DockerLike['listContainers']> => [
+      {
+        Id: PROTECTED_ID,
+        Names: ['/dashboard'],
+        State: 'running',
+        Status: 'Up 2 hours',
+        Labels: {
+          'com.docker.compose.project': 'infra',
+          'com.docker.compose.service': 'dash',
+          'dashboard.protected': 'true',
+        },
+      },
+      {
+        Id: MC_ID,
+        Names: ['/mc'],
+        State: 'exited',
+        Status: 'Exited (1) 1 minute ago',
+        Labels: { 'dashboard.kind': 'minecraft' },
+      },
+    ],
+    getContainer: (id) => ({
+      inspect: async () => ({
+        State: {
+          StartedAt: id === MC_ID ? '0001-01-01T00:00:00Z' : '2026-01-01T10:00:00Z',
+          ExitCode: id === MC_ID ? 1 : 0,
+        },
+      }),
+      start: async () => void calls.push(`start:${id}`),
+      stop: async (o) => void calls.push(`stop:${id}:${o?.t}`),
+      restart: async (o) => void calls.push(`restart:${id}:${o?.t}`),
+      stats: async () => ({ memory_stats: { usage: 1000, stats: { inactive_file: 200 } } }),
+    }),
+    getEvents: async () => events as unknown as NodeJS.ReadableStream,
+    ...overrides,
+  };
+  return { fake, calls, events };
+}
+
+describe('ContainerService', () => {
+  afterEach(() => vi.useRealTimers());
+
+  it('list() maps labels, name and inspect data', async () => {
+    const svc = new ContainerService(makeFake().fake);
+    const [dash, mc] = await svc.list();
+    expect(dash).toMatchObject({
+      id: PROTECTED_ID,
+      name: 'dashboard',
+      project: 'infra',
+      service: 'dash',
+      state: 'running',
+      startedAt: '2026-01-01T10:00:00Z',
+      exitCode: 0,
+      protected: true,
+      kind: null,
+    });
+    expect(mc).toMatchObject({
+      name: 'mc',
+      project: null,
+      state: 'exited',
+      startedAt: null,
+      exitCode: 1,
+      protected: false,
+      kind: 'minecraft',
+    });
+    expect((await svc.findByKind('minecraft'))?.id).toBe(MC_ID);
+  });
+
+  it('refuses to stop a protected container but allows restart', async () => {
+    const { fake, calls } = makeFake();
+    const svc = new ContainerService(fake);
+    await expect(svc.act(PROTECTED_ID, 'stop')).rejects.toBeInstanceOf(ProtectedContainerError);
+    await svc.act(PROTECTED_ID, 'restart', { timeoutSec: 10 });
+    expect(calls).toEqual([`restart:${PROTECTED_ID}:10`]);
+  });
+
+  it('throws ContainerNotFoundError for unknown ids', async () => {
+    const svc = new ContainerService(makeFake().fake);
+    await expect(svc.act('nope', 'start')).rejects.toBeInstanceOf(ContainerNotFoundError);
+  });
+
+  it('treats Docker 304 as success', async () => {
+    const { fake } = makeFake();
+    const base = fake.getContainer.bind(fake);
+    fake.getContainer = (id) => ({
+      ...base(id),
+      start: async () => {
+        throw Object.assign(new Error('not modified'), { statusCode: 304 });
+      },
+    });
+    await new ContainerService(fake).act(MC_ID, 'start');
+  });
+
+  it('watch() reports memory (minus inactive file), emits on events, and unwatch() stops', async () => {
+    vi.useFakeTimers();
+    const { fake, events } = makeFake();
+    const svc = new ContainerService(fake, { statsIntervalMs: 10_000 });
+    const changes: number[] = [];
+    svc.on('change', (list: unknown[]) => changes.push(list.length));
+    svc.watch();
+    await vi.advanceTimersByTimeAsync(0);
+    expect((await svc.list())[0]?.memoryBytes).toBe(800);
+    const before = changes.length;
+    events.emit('data', Buffer.from('{}'));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(changes.length).toBeGreaterThan(before);
+    svc.unwatch();
+    expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('survives event stream errors and a container vanishing before stats', async () => {
+    vi.useFakeTimers();
+    const warn = vi.fn();
+    const { fake, events } = makeFake();
+    const base = fake.getContainer.bind(fake);
+    fake.getContainer = (id) => ({
+      ...base(id),
+      stats: async () => {
+        throw new Error('no such container');
+      },
+    });
+    let subscribed = 0;
+    fake.getEvents = async () => {
+      subscribed++;
+      return events as unknown as NodeJS.ReadableStream;
+    };
+    const svc = new ContainerService(fake, { resubscribeDelayMs: 5000, logger: { warn } });
+    svc.watch();
+    await vi.advanceTimersByTimeAsync(0);
+    expect(subscribed).toBe(1);
+    events.emit('error', new Error('boom'));
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(subscribed).toBe(2);
+    expect(warn).toHaveBeenCalled();
+    svc.unwatch();
+  });
+});
+
+describe('container routes', () => {
+  it('requires a session', async () => {
+    const app = await buildTestApp({ containers: new ContainerService(makeFake().fake) });
+    const res = await app.inject({ method: 'GET', url: '/api/containers' });
+    expect(res.statusCode).toBe(401);
+    const post = await app.inject({
+      method: 'POST',
+      url: `/api/containers/${MC_ID}/start`,
+      headers: { origin: TEST_ORIGIN },
+    });
+    expect(post.statusCode).toBe(401);
+  });
+
+  it('lists containers', async () => {
+    const { app, cookie } = await buildLoggedInApp({
+      containers: new ContainerService(makeFake().fake),
+    });
+    const res = await app.inject({ method: 'GET', url: '/api/containers', headers: { cookie } });
+    expect(res.statusCode).toBe(200);
+    expect(res.json()).toHaveLength(2);
+  });
+
+  it('answers 403 when stopping a protected container', async () => {
+    const { app, headers } = await buildLoggedInApp({
+      containers: new ContainerService(makeFake().fake),
+    });
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/containers/${PROTECTED_ID}/stop`,
+      headers,
+    });
+    expect(res.statusCode).toBe(403);
+    expect(res.json()).toEqual({
+      error: 'protected',
+      message: 'Цей контейнер можна лише перезапустити',
+    });
+  });
+
+  it('answers 204, 404 and 400', async () => {
+    const { app, headers } = await buildLoggedInApp({
+      containers: new ContainerService(makeFake().fake),
+    });
+    const ok = await app.inject({ method: 'POST', url: `/api/containers/${MC_ID}/start`, headers });
+    expect(ok.statusCode).toBe(204);
+    const missing = await app.inject({ method: 'POST', url: '/api/containers/nope/stop', headers });
+    expect(missing.statusCode).toBe(404);
+    expect(missing.json()).toEqual({ error: 'not_found', message: 'Контейнер не знайдено' });
+    const bad = await app.inject({
+      method: 'POST',
+      url: `/api/containers/${MC_ID}/explode`,
+      headers,
+    });
+    expect(bad.statusCode).toBe(400);
+    expect(bad.json()).toEqual({ error: 'bad_action', message: 'Невідома дія' });
+  });
+});

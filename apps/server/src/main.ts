@@ -2,6 +2,8 @@ import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
+import { createDocker } from './docker/client.js';
+import { ContainerService } from './docker/containers.js';
 import { createMetricsSource } from './metrics/collector.js';
 import { MetricsHistory } from './metrics/history.js';
 import { MetricsSampler } from './metrics/sampler.js';
@@ -15,12 +17,18 @@ const sampler = new MetricsSampler(createMetricsSource(config.hostRoot), history
   logger: { warn: (obj, msg) => app.log.warn(obj, msg) },
 });
 
-const app = await buildApp({ config, metrics: { sampler, history } });
+const containers = new ContainerService(createDocker(config.dockerUrl), {
+  logger: { warn: (obj, msg) => app.log.warn(obj, msg) },
+});
+
+const app = await buildApp({ config, metrics: { sampler, history }, containers });
 app.addHook('onClose', async () => {
   sampler.stop();
+  containers.unwatch();
   history.close();
 });
 sampler.start();
+containers.watch();
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
