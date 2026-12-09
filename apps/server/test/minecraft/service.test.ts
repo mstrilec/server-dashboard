@@ -1,5 +1,6 @@
 import type { ContainerSummary } from '@sd/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ContainerNotFoundError } from '../../src/docker/containers.js';
 import { InvalidInputError } from '../../src/minecraft/commands.js';
 import {
   McNotCreatedError,
@@ -35,6 +36,7 @@ function setup(opts: {
   rcon?: Handler;
   portInUse?: boolean;
   ops?: string[] | Error;
+  logger?: { debug: ReturnType<typeof vi.fn>; warn: ReturnType<typeof vi.fn> };
 } = {}) {
   const sent: string[] = [];
   const state = { container: opts.container === undefined ? container() : opts.container };
@@ -67,6 +69,7 @@ function setup(opts: {
     portInUse,
     readOps,
     mcPort: 25588,
+    ...(opts.logger ? { logger: opts.logger } : {}),
   });
   return { mc, rcon, containers, portInUse, readOps, sent, state };
 }
@@ -186,7 +189,7 @@ describe('McService status', () => {
     });
     mc.startPolling();
     mc.startPolling(); // idempotent
-    await vi.advanceTimersByTimeAsync(20_000); // stuck on the first tick
+    await vi.advanceTimersByTimeAsync(12_000); // stuck on the first tick (under the 15 s poll timeout)
     expect(sent.filter((c) => c === 'list')).toHaveLength(1);
     release();
     await vi.advanceTimersByTimeAsync(5_000);
@@ -198,7 +201,75 @@ describe('McService status', () => {
   });
 });
 
+describe('McService failure logging', () => {
+  const spy = () => ({ debug: vi.fn(), warn: vi.fn() });
+
+  it('AUTH_FAILED warns exactly once across several polls', async () => {
+    const logger = spy();
+    const { mc } = setup({
+      logger,
+      rcon: () => {
+        throw Object.assign(new Error('wrong password'), { code: 'AUTH_FAILED' });
+      },
+    });
+    for (let i = 0; i < 4; i++) expect((await mc.refresh()).status).toBe('starting');
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('plain connection refused while starting never warns', async () => {
+    const logger = spy();
+    const { mc } = setup({ logger, rcon: refuse });
+    for (let i = 0; i < 4; i++) await mc.refresh();
+    expect(logger.warn).not.toHaveBeenCalled();
+  });
+
+  it('warns once when stuck in starting for over 5 minutes, and re-arms after leaving it', async () => {
+    vi.useFakeTimers();
+    const logger = spy();
+    const t = { rcon: refuse as Handler };
+    const { mc } = setup({ logger, rcon: (c) => t.rcon(c) });
+    await mc.refresh();
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    await mc.refresh();
+    expect(logger.warn).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    await mc.refresh();
+    await mc.refresh();
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    t.rcon = () => 'There are 0 of a max of 20 players online: ';
+    expect((await mc.refresh()).status).toBe('running');
+    t.rcon = refuse;
+    await mc.refresh();
+    await vi.advanceTimersByTimeAsync(6 * 60_000);
+    await mc.refresh();
+    expect(logger.warn).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('McService hung docker', () => {
+  it('times out a hung lookup, keeps the last state and frees the next refresh', async () => {
+    vi.useFakeTimers();
+    const logger = { debug: vi.fn(), warn: vi.fn() };
+    const { mc, containers } = setup({ logger });
+    expect((await mc.refresh()).status).toBe('running');
+    containers.findByKind.mockImplementationOnce(() => new Promise(() => undefined));
+    const hung = mc.refresh();
+    await vi.advanceTimersByTimeAsync(15_001);
+    expect((await hung).status).toBe('running');
+    expect(logger.warn).toHaveBeenCalledTimes(1);
+    containers.findByKind.mockResolvedValueOnce(null);
+    expect((await mc.refresh()).status).toBe('missing');
+  });
+});
+
 describe('McService actions', () => {
+  it('a container removed between lookup and act -> McNotCreatedError', async () => {
+    const { mc, containers } = setup();
+    containers.act.mockRejectedValue(new ContainerNotFoundError());
+    await expect(mc.restart()).rejects.toBeInstanceOf(McNotCreatedError);
+    await expect(mc.start()).rejects.toBeInstanceOf(McNotCreatedError);
+  });
+
   it('start() without a container -> McNotCreatedError', async () => {
     const { mc, containers } = setup({ container: null });
     await expect(mc.start()).rejects.toBeInstanceOf(McNotCreatedError);
@@ -258,13 +329,14 @@ describe('McService actions', () => {
   });
 
   it('stop() says goodbye then stops with a 120s timeout, even when say fails', async () => {
-    const { mc, containers } = setup({
+    const { mc, containers, sent } = setup({
       rcon: (cmd) => {
         if (cmd.startsWith('say')) throw new Error('rcon down');
         return 'There are 0 of a max of 20 players online: ';
       },
     });
     await mc.stop();
+    expect(sent).toContain('say Сервер зупиняється');
     expect(containers.act).toHaveBeenCalledWith(MC_ID, 'stop', { timeoutSec: 120 });
   });
 
@@ -379,6 +451,16 @@ describe('minecraft routes', () => {
       expect(res.json().message).toBe(message);
       await app.close();
     }
+  });
+
+  it('a container removed mid-action answers 404, not 500', async () => {
+    const s = setup();
+    s.containers.act.mockRejectedValue(new ContainerNotFoundError());
+    const { app, headers } = await buildLoggedInApp({ minecraft: s.mc });
+    const res = await app.inject({ method: 'POST', url: '/api/minecraft/restart', headers });
+    expect(res.statusCode).toBe(404);
+    expect(res.json().error).toBe('mc_not_created');
+    await app.close();
   });
 
   it('start/stop/restart answer 204', async () => {

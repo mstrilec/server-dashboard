@@ -313,6 +313,15 @@ describe('ws hub minecraft channel', () => {
     await vi.waitFor(() => expect(mc.stopPolling).toHaveBeenCalled());
   });
 
+  it('an explicit unsubscribe by the last subscriber stops polling', async () => {
+    const { mc, open } = await connectMc();
+    const a = await open();
+    send(a.ws, { type: 'subscribe', channel: 'minecraft' });
+    await a.next();
+    send(a.ws, { type: 'unsubscribe', channel: 'minecraft' });
+    await vi.waitFor(() => expect(mc.stopPolling).toHaveBeenCalled());
+  });
+
   it('publishes echo lines to logs:<mcId> subscribers only', async () => {
     vi.mocked(logs.streamLogs).mockResolvedValue(vi.fn());
     const { mc, open } = await connectMc();

@@ -1,6 +1,6 @@
 import { EventEmitter } from 'node:events';
 import type { ContainerSummary, McState, McStatus, Player, TeleportRequest } from '@sd/shared';
-import type { ContainerService } from '../docker/containers.js';
+import { ContainerNotFoundError, type ContainerService } from '../docker/containers.js';
 import {
   assertNick,
   buildDeop,
@@ -40,6 +40,8 @@ const POLL_MS = 5_000;
 /** A state older than this is refreshed before a command is allowed. */
 const FRESH_MS = 6_000;
 const STOP_TIMEOUT_SEC = 120;
+const POLL_TIMEOUT_MS = 15_000;
+const STARTING_WARN_MS = 5 * 60_000;
 const CLEAN_EXIT_CODES = [0, 143];
 
 export interface McServiceDeps {
@@ -72,6 +74,9 @@ export class McService extends EventEmitter {
   private inFlight: Promise<McState> | null = null;
   private timer: NodeJS.Timeout | null = null;
   private lastDockerError: string | null = null;
+  private lastRconError: string | null = null;
+  private startingSince: number | null = null;
+  private startingWarned = false;
 
   constructor(private readonly deps: McServiceDeps) {
     super();
@@ -106,7 +111,7 @@ export class McService extends EventEmitter {
     if (c.state !== 'running' && (await this.deps.portInUse(this.deps.mcPort))) {
       throw new McPortBusyError();
     }
-    await this.deps.containers.act(c.id, 'start');
+    await this.act(c.id, 'start');
     await this.refresh();
   }
 
@@ -144,13 +149,28 @@ export class McService extends EventEmitter {
     return c;
   }
 
+  /** The container can vanish between lookup and action. */
+  private async act(
+    id: string,
+    action: 'start' | 'stop' | 'restart',
+    opts?: { timeoutSec: number },
+  ): Promise<void> {
+    try {
+      if (opts) await this.deps.containers.act(id, action, opts);
+      else await this.deps.containers.act(id, action);
+    } catch (err) {
+      if (err instanceof ContainerNotFoundError) throw new McNotCreatedError();
+      throw err;
+    }
+  }
+
   private async shutdown(action: 'stop' | 'restart'): Promise<void> {
     const c = await this.requireContainer();
     if (c.state === 'running') {
       // Courtesy notice only: RCON may be down or still starting.
       await this.deps.rcon.send(buildSay('Сервер зупиняється')).catch(() => undefined);
     }
-    await this.deps.containers.act(c.id, action, { timeoutSec: STOP_TIMEOUT_SEC });
+    await this.act(c.id, action, { timeoutSec: STOP_TIMEOUT_SEC });
     await this.refresh();
   }
 
@@ -175,7 +195,7 @@ export class McService extends EventEmitter {
   private async poll(): Promise<McState> {
     let next: McState;
     try {
-      next = await this.build();
+      next = await this.withTimeout(this.build());
     } catch (err) {
       const msg = String((err as Error)?.message ?? err);
       if (msg !== this.lastDockerError) this.deps.logger?.warn({ err }, 'minecraft state refresh failed');
@@ -183,6 +203,7 @@ export class McService extends EventEmitter {
       return this.current;
     }
     this.lastDockerError = null;
+    this.trackStarting(next.status);
     this.refreshedAt = Date.now();
     const json = JSON.stringify(next);
     if (json !== this.currentJson) {
@@ -191,6 +212,31 @@ export class McService extends EventEmitter {
       this.emit('state', next);
     }
     return this.current;
+  }
+
+  /** A hung docker call must not freeze the shared in-flight refresh. */
+  private withTimeout<T>(p: Promise<T>): Promise<T> {
+    let timer: NodeJS.Timeout | undefined;
+    const timeout = new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error('minecraft state refresh timed out')), POLL_TIMEOUT_MS);
+    });
+    p.catch(() => undefined); // the loser of the race must not become an unhandled rejection
+    return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
+  }
+
+  /** Warns once if the server stays in `starting` for too long (e.g. RCON permanently broken). */
+  private trackStarting(status: McStatus): void {
+    if (status !== 'starting') {
+      this.startingSince = null;
+      this.startingWarned = false;
+      return;
+    }
+    const now = Date.now();
+    this.startingSince ??= now;
+    if (!this.startingWarned && now - this.startingSince > STARTING_WARN_MS) {
+      this.startingWarned = true;
+      this.deps.logger?.warn({}, 'minecraft has been in "starting" for over 5 minutes; check RCON settings');
+    }
   }
 
   private async build(): Promise<McState> {
@@ -229,7 +275,15 @@ export class McService extends EventEmitter {
     let list: ReturnType<typeof parseList>;
     try {
       list = parseList(await this.deps.rcon.send('list'));
+      this.lastRconError = null;
     } catch (err) {
+      if ((err as { code?: unknown } | null)?.code === 'AUTH_FAILED') {
+        const msg = String((err as Error).message);
+        if (msg !== this.lastRconError) {
+          this.deps.logger?.warn({ err }, 'rcon authentication failed: check RCON_PASSWORD');
+        }
+        this.lastRconError = msg;
+      }
       // Expected for 1-3 minutes after every start; not worth a log line each tick.
       this.deps.logger?.debug({ err }, 'rcon not answering yet');
       return { ...base, status: 'starting' };
