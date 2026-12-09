@@ -20,6 +20,7 @@ vi.mock('@xterm/xterm', () => ({
     write(s: string) {
       this.rec.out += s;
     }
+    scrollToBottom() {}
     reset() {
       this.rec.out = '';
       this.rec.resets++;
@@ -332,7 +333,13 @@ describe('phone layout', () => {
 });
 
 describe('console lines', () => {
-  const palette = { lamp: '#F0B23E', moss: '#6FA35B', red: '#E58A77', dim: '#5E6A80' };
+  const palette = {
+    lamp: '#F0B23E',
+    onLamp: '#2A1E05',
+    moss: '#6FA35B',
+    red: '#E58A77',
+    dim: '#5E6A80',
+  };
 
   it('classifies panel echo, errors, warnings and joins', () => {
     expect(classifyLine('[Панель] tp Andrii Max')).toBe('panel');

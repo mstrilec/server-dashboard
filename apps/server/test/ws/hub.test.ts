@@ -124,8 +124,23 @@ describe('ws hub', () => {
     send(ws, { type: 'subscribe', channel: 'nope' });
     expect(await next()).toEqual({ type: 'error', message: 'Невідоме повідомлення' });
     send(ws, { type: 'subscribe', channel: 'logs:ghost' });
-    expect(await next()).toEqual({ type: 'error', message: 'Контейнер не знайдено' });
+    expect(await next()).toEqual({
+      type: 'error',
+      message: 'Контейнер не знайдено',
+      channel: 'logs:ghost',
+    });
     expect(logs.streamLogs).not.toHaveBeenCalled();
+  });
+
+  it('names the channel when the log stream cannot be opened', async () => {
+    vi.mocked(logs.streamLogs).mockRejectedValue(new Error('docker down'));
+    const { ws, next } = await connect();
+    send(ws, { type: 'subscribe', channel: 'logs:x' });
+    expect(await next()).toEqual({
+      type: 'error',
+      message: 'Не вдалося отримати логи',
+      channel: 'logs:x',
+    });
   });
 
   it('shares one log stream and stops it when the last subscriber leaves', async () => {

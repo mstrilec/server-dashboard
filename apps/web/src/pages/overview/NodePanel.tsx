@@ -20,7 +20,7 @@ const LINK_BUTTON =
 const restartContainer = (id: string) =>
   api(`/api/containers/${encodeURIComponent(id)}/restart`, { method: 'POST' });
 
-function containerTone(c: ContainerSummary): StatusTone {
+export function containerTone(c: ContainerSummary): StatusTone {
   if (c.state === 'running') return 'ok';
   if (c.state === 'dead' || (c.state === 'exited' && c.exitCode !== 0)) return 'bad';
   return 'off';

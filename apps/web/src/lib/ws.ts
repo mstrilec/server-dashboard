@@ -25,6 +25,8 @@ interface ChannelEntry {
   /** Latest `data` of metrics / containers / minecraft. */
   value: unknown;
   log: string[];
+  /** The server's last error about this channel (unknown container, no log stream). */
+  error: string | null;
 }
 
 export interface SocketClientOptions {
@@ -62,7 +64,7 @@ export class SocketClient {
   subscribe(channel: Channel, listener: Listener, onReset?: () => void): () => void {
     let entry = this.channels.get(channel);
     if (!entry) {
-      entry = { listeners: new Set(), resets: new Set(), value: undefined, log: [] };
+      entry = { listeners: new Set(), resets: new Set(), value: undefined, log: [], error: null };
       this.channels.set(channel, entry);
       this.send({ type: 'subscribe', channel });
     }
@@ -87,6 +89,11 @@ export class SocketClient {
   /** Latest data received on a snapshot channel. */
   peek<T>(channel: Channel): T | undefined {
     return this.channels.get(channel)?.value as T | undefined;
+  }
+
+  /** The server's error for this channel, until the next (re)subscribe. */
+  peekError(channel: Channel): string | null {
+    return this.channels.get(channel)?.error ?? null;
   }
 
   getState = (): ConnectionState => this.state;
@@ -131,6 +138,7 @@ export class SocketClient {
     socket.onopen = () => {
       opened = true;
       this.attempt = 0;
+      for (const entry of this.channels.values()) entry.error = null;
       if (this.hadConnection) {
         for (const entry of this.channels.values()) {
           entry.log = [];
@@ -169,7 +177,13 @@ export class SocketClient {
       return;
     }
     if (msg.type === 'error') {
-      console.warn('[ws]', msg.message);
+      const entry = msg.channel ? this.channels.get(msg.channel) : undefined;
+      if (!entry) {
+        console.warn('[ws]', msg.message);
+        return;
+      }
+      entry.error = msg.message;
+      entry.listeners.forEach((listener) => listener(msg));
       return;
     }
     const channel: Channel = msg.type === 'log' ? `logs:${msg.containerId}` : msg.type;
@@ -227,6 +241,16 @@ export function useChannel<T>(channel: Channel): T | undefined {
     [client, channel],
   );
   return useSyncExternalStore(subscribe, () => client.peek<T>(channel));
+}
+
+/** The server's error about one channel (e.g. «Контейнер не знайдено» for a logs channel). */
+export function useChannelError(channel: Channel | null): string | null {
+  const client = useSocketClient();
+  const subscribe = useCallback(
+    (notify: () => void) => (channel ? client.subscribe(channel, notify) : () => {}),
+    [client, channel],
+  );
+  return useSyncExternalStore(subscribe, () => (channel ? client.peekError(channel) : null));
 }
 
 export function useConnection(): ConnectionState {

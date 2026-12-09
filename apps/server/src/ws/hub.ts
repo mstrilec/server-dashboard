@@ -188,7 +188,7 @@ export class Hub {
       if (!mine.has(channel) || !this.subs.has(socket)) return; // unsubscribed / closed meanwhile
       if (!found) {
         mine.delete(channel);
-        this.send(socket, { type: 'error', message: 'Контейнер не знайдено' });
+        this.send(socket, { type: 'error', message: 'Контейнер не знайдено', channel });
         return;
       }
       this.joinFeed(socket, id);
@@ -294,7 +294,11 @@ export class Hub {
         this.destroyFeed(id, feed);
         for (const s of sockets) {
           this.subs.get(s)?.delete(`logs:${id}`);
-          this.send(s, { type: 'error', message: 'Не вдалося отримати логи' });
+          this.send(s, {
+            type: 'error',
+            message: 'Не вдалося отримати логи',
+            channel: `logs:${id}`,
+          });
         }
       },
     );

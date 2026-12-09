@@ -6,12 +6,14 @@ import { lazyPage, RouteErrorBoundary } from './components/RouteErrorBoundary';
 import { ToastProvider } from './components/Toast';
 import { Button } from './components/ui/button';
 import { api, ApiRequestError } from './lib/api';
+import { ContainersPage } from './pages/containers/ContainersPage';
 import { Login } from './pages/Login';
 import { OverviewPage } from './pages/overview/OverviewPage';
 import { HeaderStatus, useTopology } from './pages/overview/topology';
 
-// xterm doubles the bundle; only the Minecraft tab needs it.
+// xterm doubles the bundle; only the Minecraft and Logs tabs need it.
 const MinecraftPage = lazyPage(() => import('./pages/minecraft/MinecraftPage'), 'MinecraftPage');
+const LogsPage = lazyPage(() => import('./pages/logs/LogsPage'), 'LogsPage');
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const location = useLocation();
@@ -52,15 +54,6 @@ function Shell() {
   );
 }
 
-/** Filled in by the Containers and Logs tasks. */
-function Placeholder({ title }: { title: string }) {
-  return (
-    <div className="flex flex-col gap-6 px-4 py-5 md:px-[26px] md:py-[22px]">
-      <h1 className="font-display text-[22px] font-bold">{title}</h1>
-    </div>
-  );
-}
-
 export function AppRoutes() {
   return (
     <Routes>
@@ -83,8 +76,17 @@ export function AppRoutes() {
             </RouteErrorBoundary>
           }
         />
-        <Route path="containers" element={<Placeholder title="Контейнери" />} />
-        <Route path="logs/:containerId?" element={<Placeholder title="Журнали" />} />
+        <Route path="containers" element={<ContainersPage />} />
+        <Route
+          path="logs/:containerId?"
+          element={
+            <RouteErrorBoundary>
+              <Suspense>
+                <LogsPage />
+              </Suspense>
+            </RouteErrorBoundary>
+          }
+        />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
