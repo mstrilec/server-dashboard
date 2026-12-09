@@ -1,0 +1,72 @@
+import { z } from 'zod';
+
+export interface Config {
+  port: number;
+  host: string;
+  passwordHash: string;
+  sessionSecretHex: string;
+  origins: string[];
+  dockerUrl: string;
+  rcon: { host: string; port: number; password: string };
+  mcPort: number;
+  mcDataDir: string;
+  hostRoot: string;
+  dataDir: string;
+  topologyConfigPath: string;
+  webDist: string | null;
+}
+
+const port = z.coerce.number().int().min(1).max(65535);
+const nonEmpty = z.string().min(1);
+
+const EnvSchema = z.object({
+  PORT: port.default(8090),
+  DASHBOARD_PASSWORD_HASH: nonEmpty,
+  SESSION_SECRET: z.string().regex(/^[0-9a-fA-F]{64}$/, 'має бути 64 hex-символи'),
+  DASHBOARD_ORIGINS: nonEmpty,
+  DOCKER_URL: nonEmpty.default('http://127.0.0.1:2375'),
+  RCON_HOST: nonEmpty.default('127.0.0.1'),
+  RCON_PORT: port.default(25575),
+  RCON_PASSWORD: nonEmpty,
+  MC_PORT: port.default(25588),
+  MC_DATA_DIR: nonEmpty.default('/mc'),
+  HOST_ROOT: nonEmpty.default('/host'),
+  DATA_DIR: nonEmpty.default('/data'),
+  TOPOLOGY_CONFIG: nonEmpty.default('/config/dashboard.config.json'),
+  WEB_DIST: z.string().optional(),
+});
+
+/** Throws one Error naming every missing or invalid variable. */
+export function loadConfig(env: NodeJS.ProcessEnv): Config {
+  // Treat empty strings (e.g. `FOO=` in .env) as unset so defaults apply.
+  const cleaned = Object.fromEntries(
+    Object.entries(env).filter(([, v]) => v !== undefined && v !== ''),
+  );
+  const parsed = EnvSchema.safeParse(cleaned);
+  if (!parsed.success) {
+    const lines = parsed.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`);
+    throw new Error(`Невалідна конфігурація:\n${lines.join('\n')}`);
+  }
+  const e = parsed.data;
+  const origins = e.DASHBOARD_ORIGINS.split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+  if (origins.length === 0) {
+    throw new Error('Невалідна конфігурація:\n  DASHBOARD_ORIGINS: потрібен хоча б один origin');
+  }
+  return {
+    port: e.PORT,
+    host: '0.0.0.0',
+    passwordHash: e.DASHBOARD_PASSWORD_HASH,
+    sessionSecretHex: e.SESSION_SECRET,
+    origins,
+    dockerUrl: e.DOCKER_URL,
+    rcon: { host: e.RCON_HOST, port: e.RCON_PORT, password: e.RCON_PASSWORD },
+    mcPort: e.MC_PORT,
+    mcDataDir: e.MC_DATA_DIR,
+    hostRoot: e.HOST_ROOT,
+    dataDir: e.DATA_DIR,
+    topologyConfigPath: e.TOPOLOGY_CONFIG,
+    webDist: e.WEB_DIST ?? null,
+  };
+}

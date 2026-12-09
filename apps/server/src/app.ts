@@ -1,0 +1,55 @@
+import { stat } from 'node:fs/promises';
+import { join } from 'node:path';
+import fastifyStatic from '@fastify/static';
+import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastify';
+import { originGuard } from './auth/origin.js';
+import { registerSession } from './auth/session.js';
+import type { Config } from './config.js';
+import { registerAuthRoutes } from './routes/auth.js';
+
+/** Services from later tasks are added here as optional fields (fakes in tests). */
+export interface AppDeps {
+  config: Config;
+  logger?: FastifyServerOptions['logger'];
+}
+
+async function registerWeb(app: FastifyInstance, webDist: string): Promise<void> {
+  await app.register(fastifyStatic, { root: webDist });
+  app.setNotFoundHandler(async (request, reply) => {
+    const isPage = request.method === 'GET' && !request.url.startsWith('/api/');
+    if (isPage && (await stat(join(webDist, 'index.html')).catch(() => null))) {
+      return reply.sendFile('index.html');
+    }
+    return reply.code(404).send({ error: 'not_found', message: 'Не знайдено' });
+  });
+}
+
+function registerErrorHandler(app: FastifyInstance): void {
+  app.setErrorHandler(
+    (err: { statusCode?: number; error?: string; message: string }, request, reply) => {
+      // @fastify/rate-limit throws its errorResponseBuilder result; reply with the plain ApiError shape.
+      if (err.statusCode === 429 && err.error === 'too_many') {
+        return reply.code(429).send({ error: err.error, message: err.message });
+      }
+      if (err.statusCode && err.statusCode < 500) {
+        return reply.code(err.statusCode).send({ error: 'bad_request', message: err.message });
+      }
+      request.log.error(err);
+      return reply.code(500).send({ error: 'internal', message: 'Внутрішня помилка' });
+    },
+  );
+}
+
+export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
+  const { config } = deps;
+  const app = Fastify({ logger: deps.logger ?? true, trustProxy: '127.0.0.1' });
+
+  registerErrorHandler(app);
+  app.addHook('onRequest', originGuard(config.origins));
+  await registerSession(app, config);
+  await registerAuthRoutes(app, config);
+  // Later tasks: if (deps.metrics) await registerMetricsRoutes(app, deps.metrics); etc.
+  if (config.webDist) await registerWeb(app, config.webDist);
+
+  return app;
+}
