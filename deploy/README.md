@@ -1,0 +1,124 @@
+# Розгортання на strlts-server
+
+Тут усе, що потрібно, щоб запустити панель на сервері: образ (`Dockerfile`), `compose.yml`
+(панель + docker-socket-proxy), шаблон секретів `.env.example`, скрипт `deploy.sh`.
+
+Як це влаштовано:
+
+- **dashboard** — сама панель. Мережа хоста, порт `8090`. Хост бачить лише для читання
+  (`/` → `/host`), теку Minecraft теж лише для читання (`/mc`), дані (історія метрик) — у томі
+  `dashboard-data`. Файлова система контейнера лише для читання, без capabilities, ліміт 512 МБ.
+- **socket-proxy** — єдиний шлях панелі до Docker, лише на `127.0.0.1:2375`. Дозволяє: список,
+  стан і пам'ять контейнерів, події, логи, `start`/`stop`/`restart`. Усе інше (створення
+  контейнерів, `exec`, образи, томи, мережі) — `403`.
+- Обидва контейнери мають мітку `dashboard.protected=true`: панель дозволяє їм лише
+  перезапуск, зупинити себе з панелі не можна.
+- Секрети — лише в `deploy/.env` на сервері (права `600`), у git його немає.
+
+## Встановлення (перший раз)
+
+На сервері, без sudo:
+
+```sh
+git clone https://github.com/mstrilec/server-dashboard.git ~/server-dashboard
+cd ~/server-dashboard
+cp deploy/.env.example deploy/.env && chmod 600 deploy/.env
+```
+
+Далі заповнити `deploy/.env`:
+
+1. **Пароль.** Власник на своєму ПК (у клоні репо, після `pnpm install`) запускає
+   `pnpm --filter server hash-password`, двічі вводить пароль — у вивід потрапляє лише
+   argon2-хеш. Пароль нікуди не передається, на сервер іде тільки хеш.
+   Хеш вставити **в одинарних лапках**: `DASHBOARD_PASSWORD_HASH='$argon2id$v=19$...'`.
+   Без лапок compose сприйме кожен `$` як змінну і зіпсує хеш.
+2. **SESSION_SECRET** — `openssl rand -hex 32`.
+3. **RCON_PASSWORD** — `openssl rand -hex 24`. Цей самий пароль потім іде в
+   `deploy/minecraft/.env` і в `server.properties` (розділ «Переїзд Minecraft»).
+
+Решта значень у шаблоні вже правильні.
+
+Запуск:
+
+```sh
+deploy/deploy.sh --no-pull
+```
+
+Очікувано: в кінці `deploy: done`; `docker compose -f deploy/compose.yml ps` показує
+`dashboard` у стані `healthy` і `socket-proxy` у стані `running`. Якщо щось не піднялось,
+скрипт сам виведе останні 100 рядків логів і завершиться з кодом 1.
+
+## Перевірки після запуску
+
+```sh
+# proxy: створення контейнера заборонене, список — дозволений
+curl -s -o /dev/null -w '%{http_code}\n' -X POST http://127.0.0.1:2375/containers/create   # 403
+curl -s http://127.0.0.1:2375/containers/json                                              # JSON-список
+# панель без входу нічого не віддає
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8090/api/containers              # 401
+# pokedrop не постраждав
+curl -sI https://strlts-server.taila1be08.ts.net                                           # 200
+```
+
+Після входу (cookie через `curl -c`) знімок метрик має збігатися з хостом у межах похибки:
+RAM — `free -b`, диск — `df -B1 /`, температура — `sensors` або `/sys/class/hwmon`,
+аптайм — `uptime -s`.
+
+## Кроки власника (потрібен sudo)
+
+Ці дві команди виконує власник сам.
+
+**Доступ із домашньої мережі.** Порт 8090 відкривається лише для LAN:
+
+```sh
+sudo ufw allow from 192.168.0.0/24 to any port 8090 proto tcp comment 'server-dashboard LAN'
+```
+
+Перевірка: з ПК відкривається `http://192.168.0.222:8090`, вхід працює.
+
+**Доступ із телефона через Tailscale** (лише в tailnet, не в інтернет — це `serve`, не `funnel`):
+
+```sh
+sudo tailscale serve --bg --https=8443 http://127.0.0.1:8090
+```
+
+Перевірка: `tailscale serve status` показує Funnel на 443 (як і було) і serve на 8443 **без**
+Funnel; з телефона з Tailscale відкривається `https://strlts-server.taila1be08.ts.net:8443`.
+
+Відкат: `sudo tailscale serve --https=8443 off`.
+
+## Оновлення
+
+```sh
+cd ~/server-dashboard && deploy/deploy.sh
+```
+
+Скрипт робить `git pull --ff-only`, перезбирає образ і чекає, доки панель стане healthy.
+`--no-pull` — перезібрати без оновлення коду.
+
+## Відкат панелі
+
+- Повернути попередню версію: `git checkout <коміт> && deploy/deploy.sh --no-pull`
+  (потім `git checkout main`, коли виправлення буде в main).
+- Прибрати панель зовсім: `docker compose -f deploy/compose.yml down` — для панелі це
+  нормально, історія метрик лишається в томі `dashboard-data`. Далі прибрати доступ:
+  `sudo tailscale serve --https=8443 off` і
+  `sudo ufw delete allow from 192.168.0.0/24 to any port 8090 proto tcp`.
+
+## Як вийти з усіх сесій
+
+Сесії зберігаються лише в cookie (на сервері їх немає), тому відкликати вхід можна тільки
+заміною ключа: новий `SESSION_SECRET` (`openssl rand -hex 32`) у `deploy/.env`, потім
+`deploy/deploy.sh --no-pull`. Усі пристрої, включно з твоїм, доведеться залогінити знову.
+Те саме, якщо змінюєш пароль — заміни і хеш, і `SESSION_SECRET`.
+
+## Важливо
+
+- Для Minecraft користуйся `docker compose stop`, а не `down`. `down` видаляє контейнер, і
+  панель його не знайде (кнопка «Запустити» скаже, що контейнера немає). Для панелі `down`
+  можна.
+- Рекомендація (не блокує): закріпи `192.168.0.222` за сервером у DHCP роутера. Якщо адреса
+  зміниться, LAN-адреса панелі зміниться теж, і вхід з неї перестане працювати, доки не
+  оновиш `DASHBOARD_ORIGINS`.
+- Порти, опубліковані Docker (`ports:`), обходять UFW. Тому панель працює в мережі хоста
+  (її захищає правило UFW вище), а proxy і RCON опубліковані лише на `127.0.0.1`.

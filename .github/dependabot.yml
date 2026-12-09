@@ -4,8 +4,18 @@ updates:
     directory: /
     schedule:
       interval: weekly
+  # Base image in deploy/Dockerfile. Node stays on 24 LTS, so no major bumps.
   - package-ecosystem: docker
-    directory: /
+    directory: /deploy
+    schedule:
+      interval: weekly
+    ignore:
+      - dependency-name: node
+        update-types: ['version-update:semver-major']
+  # Pinned image tags in deploy/compose.yml and deploy/minecraft/compose.yml.
+  - package-ecosystem: docker-compose
+    directories:
+      - /deploy
     schedule:
       interval: weekly
   - package-ecosystem: github-actions

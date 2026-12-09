@@ -4,6 +4,9 @@ on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
 jobs:
   ci:
     runs-on: ubuntu-latest
@@ -19,5 +22,4 @@ jobs:
       - run: pnpm typecheck
       - run: pnpm test
       - name: Build image
-        if: hashFiles('deploy/Dockerfile') != ''
         run: docker build -f deploy/Dockerfile .

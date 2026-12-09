@@ -28,7 +28,8 @@
   "pnpm": {
     "onlyBuiltDependencies": [
       "argon2",
-      "better-sqlite3"
+      "better-sqlite3",
+      "esbuild"
     ]
   }
 }
