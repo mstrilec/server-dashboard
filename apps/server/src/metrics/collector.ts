@@ -23,11 +23,16 @@ function finiteOrNull(n: unknown): number | null {
 
 export function createMetricsSource(hostRoot: string): MetricsSource {
   let cpuInfo: Promise<{ model: string; cores: number }> | undefined;
-  const getCpuInfo = () =>
-    (cpuInfo ??= si.cpu().then((c) => ({
-      model: `${c.manufacturer} ${c.brand}`.trim(),
-      cores: c.cores,
-    })));
+  const getCpuInfo = () => {
+    cpuInfo ??= si
+      .cpu()
+      .then((c) => ({ model: `${c.manufacturer} ${c.brand}`.trim(), cores: c.cores }))
+      .catch((err: unknown) => {
+        cpuInfo = undefined; // don't cache a transient failure
+        throw err;
+      });
+    return cpuInfo;
+  };
 
   return {
     async cpu() {
