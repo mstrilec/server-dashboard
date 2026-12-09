@@ -3,6 +3,7 @@ import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
+import { ToastProvider } from '../src/components/Toast';
 import { SocketClient, SocketContext } from '../src/lib/ws';
 
 /** jsdom has no matchMedia: answer `(min-width: Npx)` queries for the given width. */
@@ -89,7 +90,9 @@ export function renderWithProviders(
   return render(
     <QueryClientProvider client={queryClient}>
       <SocketContext.Provider value={socket}>
-        <MemoryRouter initialEntries={[opts.route ?? '/']}>{ui}</MemoryRouter>
+        <ToastProvider>
+          <MemoryRouter initialEntries={[opts.route ?? '/']}>{ui}</MemoryRouter>
+        </ToastProvider>
       </SocketContext.Provider>
     </QueryClientProvider>,
   );

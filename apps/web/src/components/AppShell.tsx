@@ -55,11 +55,14 @@ export function LogoutButton({
 function StatusLine({ status }: { status?: ReactNode }) {
   const connection = useConnection();
   return (
-    <div role="status" className="flex min-w-0 items-center gap-2 text-[13px] whitespace-nowrap">
+    <div
+      role="status"
+      className="flex min-w-0 items-center gap-2 overflow-hidden text-[13px] whitespace-nowrap"
+    >
       {connection === 'reconnecting' ? (
         <>
           <StatusSquare tone="off" />
-          <span>Відновлюю з'єднання…</span>
+          <span className="truncate">Відновлюю з'єднання…</span>
         </>
       ) : (
         status

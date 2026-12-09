@@ -1,10 +1,13 @@
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
 import type { ReactNode } from 'react';
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router';
-import { AppShell, LogoutButton } from './components/AppShell';
+import { AppShell } from './components/AppShell';
+import { ToastProvider } from './components/Toast';
 import { Button } from './components/ui/button';
 import { api, ApiRequestError } from './lib/api';
 import { Login } from './pages/Login';
+import { OverviewPage } from './pages/overview/OverviewPage';
+import { HeaderStatus, useTopology } from './pages/overview/topology';
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const location = useLocation();
@@ -35,12 +38,21 @@ function RequireAuth({ children }: { children: ReactNode }) {
   return children;
 }
 
-/** Filled in by the Overview, Minecraft, Containers and Logs tasks. */
-function Placeholder({ title, children }: { title: string; children?: ReactNode }) {
+/** The header status line comes from the topology, so it shows on every tab. */
+function Shell() {
+  const topology = useTopology();
+  return (
+    <AppShell status={topology.data && <HeaderStatus topology={topology.data} />}>
+      <Outlet />
+    </AppShell>
+  );
+}
+
+/** Filled in by the Minecraft, Containers and Logs tasks. */
+function Placeholder({ title }: { title: string }) {
   return (
     <div className="flex flex-col gap-6 px-4 py-5 md:px-[26px] md:py-[22px]">
       <h1 className="font-display text-[22px] font-bold">{title}</h1>
-      {children}
     </div>
   );
 }
@@ -52,20 +64,11 @@ export function AppRoutes() {
       <Route
         element={
           <RequireAuth>
-            <AppShell>
-              <Outlet />
-            </AppShell>
+            <Shell />
           </RequireAuth>
         }
       >
-        <Route
-          index
-          element={
-            <Placeholder title="Огляд">
-              <LogoutButton variant="default" className="self-start md:hidden" />
-            </Placeholder>
-          }
-        />
+        <Route index element={<OverviewPage />} />
         <Route path="minecraft" element={<Placeholder title="Minecraft" />} />
         <Route path="containers" element={<Placeholder title="Контейнери" />} />
         <Route path="logs/:containerId?" element={<Placeholder title="Журнали" />} />
@@ -88,9 +91,11 @@ const queryClient = new QueryClient({
 export function App() {
   return (
     <QueryClientProvider client={queryClient}>
-      <BrowserRouter>
-        <AppRoutes />
-      </BrowserRouter>
+      <ToastProvider>
+        <BrowserRouter>
+          <AppRoutes />
+        </BrowserRouter>
+      </ToastProvider>
     </QueryClientProvider>
   );
 }
