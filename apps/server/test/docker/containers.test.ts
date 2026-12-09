@@ -118,10 +118,57 @@ describe('ContainerService', () => {
     expect((await svc.list())[0]?.memoryBytes).toBe(800);
     const before = changes.length;
     events.emit('data', Buffer.from('{}'));
-    await vi.advanceTimersByTimeAsync(0);
+    await vi.advanceTimersByTimeAsync(500);
     expect(changes.length).toBeGreaterThan(before);
     svc.unwatch();
     expect(vi.getTimerCount()).toBe(0);
+  });
+
+  it('coalesces an event burst into at most two list() runs and filters event types', async () => {
+    vi.useFakeTimers();
+    const { fake, events } = makeFake();
+    let listed = 0;
+    const baseList = fake.listContainers;
+    fake.listContainers = async (o) => {
+      listed++;
+      return baseList(o);
+    };
+    let filters: Record<string, string[]> = {};
+    fake.getEvents = async (o) => {
+      filters = o.filters;
+      return events as unknown as NodeJS.ReadableStream;
+    };
+    const svc = new ContainerService(fake, { statsIntervalMs: 1_000_000 });
+    svc.on('change', () => undefined);
+    svc.watch();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(filters.event).toEqual(expect.arrayContaining(['start', 'die', 'health_status']));
+    expect(filters.event).not.toContain('exec_start');
+    listed = 0;
+    for (let i = 0; i < 10; i++) events.emit('data', Buffer.from('{}'));
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(listed).toBeLessThanOrEqual(2);
+    expect(listed).toBeGreaterThan(0);
+    svc.unwatch();
+  });
+
+  it('act() does not inspect containers and rejects id prefixes', async () => {
+    const { fake, calls } = makeFake();
+    let inspected = 0;
+    const base = fake.getContainer.bind(fake);
+    fake.getContainer = (id) => ({
+      ...base(id),
+      inspect: async () => {
+        inspected++;
+        return {};
+      },
+    });
+    const svc = new ContainerService(fake);
+    await svc.act(MC_ID, 'start');
+    expect(inspected).toBe(0);
+    expect(calls).toEqual([`start:${MC_ID}`]);
+    await expect(svc.act('m', 'start')).rejects.toBeInstanceOf(ContainerNotFoundError);
+    expect(await svc.get('m')).toBeNull();
   });
 
   it('survives event stream errors and a container vanishing before stats', async () => {
@@ -196,6 +243,8 @@ describe('container routes', () => {
     });
     const ok = await app.inject({ method: 'POST', url: `/api/containers/${MC_ID}/start`, headers });
     expect(ok.statusCode).toBe(204);
+    const prefix = await app.inject({ method: 'POST', url: '/api/containers/m/start', headers });
+    expect(prefix.statusCode).toBe(404);
     const missing = await app.inject({ method: 'POST', url: '/api/containers/nope/stop', headers });
     expect(missing.statusCode).toBe(404);
     expect(missing.json()).toEqual({ error: 'not_found', message: 'Контейнер не знайдено' });
