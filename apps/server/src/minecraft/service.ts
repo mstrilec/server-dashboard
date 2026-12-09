@@ -198,7 +198,8 @@ export class McService extends EventEmitter {
       next = await this.withTimeout(this.build());
     } catch (err) {
       const msg = String((err as Error)?.message ?? err);
-      if (msg !== this.lastDockerError) this.deps.logger?.warn({ err }, 'minecraft state refresh failed');
+      if (msg !== this.lastDockerError)
+        this.deps.logger?.warn({ err }, 'minecraft state refresh failed');
       this.lastDockerError = msg;
       return this.current;
     }
@@ -218,7 +219,10 @@ export class McService extends EventEmitter {
   private withTimeout<T>(p: Promise<T>): Promise<T> {
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error('minecraft state refresh timed out')), POLL_TIMEOUT_MS);
+      timer = setTimeout(
+        () => reject(new Error('minecraft state refresh timed out')),
+        POLL_TIMEOUT_MS,
+      );
     });
     p.catch(() => undefined); // the loser of the race must not become an unhandled rejection
     return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
@@ -235,7 +239,10 @@ export class McService extends EventEmitter {
     this.startingSince ??= now;
     if (!this.startingWarned && now - this.startingSince > STARTING_WARN_MS) {
       this.startingWarned = true;
-      this.deps.logger?.warn({}, 'minecraft has been in "starting" for over 5 minutes; check RCON settings');
+      this.deps.logger?.warn(
+        {},
+        'minecraft has been in "starting" for over 5 minutes; check RCON settings',
+      );
     }
   }
 
@@ -330,7 +337,9 @@ export class McService extends EventEmitter {
       this.deps.logger?.debug({ err, name }, 'player Pos query failed');
     }
     try {
-      player.dimension = parseDimension(await this.deps.rcon.send(`data get entity ${name} Dimension`));
+      player.dimension = parseDimension(
+        await this.deps.rcon.send(`data get entity ${name} Dimension`),
+      );
     } catch (err) {
       this.deps.logger?.debug({ err, name }, 'player Dimension query failed');
     }

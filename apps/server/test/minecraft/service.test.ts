@@ -31,13 +31,15 @@ function container(over: Partial<ContainerSummary> = {}): ContainerSummary {
 
 type Handler = (cmd: string) => string | Promise<string>;
 
-function setup(opts: {
-  container?: ContainerSummary | null;
-  rcon?: Handler;
-  portInUse?: boolean;
-  ops?: string[] | Error;
-  logger?: { debug: ReturnType<typeof vi.fn>; warn: ReturnType<typeof vi.fn> };
-} = {}) {
+function setup(
+  opts: {
+    container?: ContainerSummary | null;
+    rcon?: Handler;
+    portInUse?: boolean;
+    ops?: string[] | Error;
+    logger?: { debug: ReturnType<typeof vi.fn>; warn: ReturnType<typeof vi.fn> };
+  } = {},
+) {
   const sent: string[] = [];
   const state = { container: opts.container === undefined ? container() : opts.container };
   const handler: Handler =
@@ -295,7 +297,9 @@ describe('McService actions', () => {
   it('op() sends the command and echoes the reply', async () => {
     const { mc, sent } = setup({
       rcon: (cmd) =>
-        cmd === 'op Oleh' ? 'Made Oleh a server operator' : 'There are 0 of a max of 20 players online: ',
+        cmd === 'op Oleh'
+          ? 'Made Oleh a server operator'
+          : 'There are 0 of a max of 20 players online: ',
     });
     const echoes: string[][] = [];
     mc.on('echo', (l: string[]) => echoes.push(l));
@@ -305,7 +309,10 @@ describe('McService actions', () => {
   });
 
   it('command() strips formatting and normalises the slash', async () => {
-    const { mc, sent } = setup({ rcon: (c) => (c === 'time set day' ? '§aSet the time' : 'There are 0 of a max of 20 players online: ') });
+    const { mc, sent } = setup({
+      rcon: (c) =>
+        c === 'time set day' ? '§aSet the time' : 'There are 0 of a max of 20 players online: ',
+    });
     await expect(mc.command('/time set day')).resolves.toBe('Set the time');
     expect(sent).toContain('time set day');
   });
@@ -313,9 +320,9 @@ describe('McService actions', () => {
   it('invalid input is rejected before readiness is checked', async () => {
     const { mc } = setup({ rcon: refuse });
     await expect(mc.kick('Ol eh')).rejects.toBeInstanceOf(InvalidInputError);
-    await expect(mc.teleport({ who: 'Oleh', to: { x: Number.NaN, y: 0, z: 0 } })).rejects.toBeInstanceOf(
-      InvalidInputError,
-    );
+    await expect(
+      mc.teleport({ who: 'Oleh', to: { x: Number.NaN, y: 0, z: 0 } }),
+    ).rejects.toBeInstanceOf(InvalidInputError);
   });
 
   it('a connection loss during an action becomes McNotReadyError', async () => {
@@ -405,13 +412,19 @@ describe('minecraft routes', () => {
     const { app, headers } = await buildLoggedInApp({ minecraft: mc });
     const post = (url: string, payload?: unknown) =>
       app.inject({ method: 'POST', url, headers, payload: payload as never });
-    expect((await post('/api/minecraft/command', { command: '/seed' })).json()).toEqual({ output: '' });
+    expect((await post('/api/minecraft/command', { command: '/seed' })).json()).toEqual({
+      output: '',
+    });
     expect((await post('/api/minecraft/players/Oleh/op')).json()).toEqual({ output: '' });
-    expect((await post('/api/minecraft/players/Oleh/kick', { reason: 'afk' })).statusCode).toBe(200);
+    expect((await post('/api/minecraft/players/Oleh/kick', { reason: 'afk' })).statusCode).toBe(
+      200,
+    );
     expect(
       (await post('/api/minecraft/teleport', { who: 'Oleh', to: { x: 1, y: 2, z: 3 } })).statusCode,
     ).toBe(200);
-    expect(sent).toEqual(expect.arrayContaining(['seed', 'op Oleh', 'kick Oleh afk', 'tp Oleh 1 2 3']));
+    expect(sent).toEqual(
+      expect.arrayContaining(['seed', 'op Oleh', 'kick Oleh afk', 'tp Oleh 1 2 3']),
+    );
     await app.close();
   });
 

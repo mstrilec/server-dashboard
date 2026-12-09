@@ -19,6 +19,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      - run: pnpm exec prettier --check .
       - run: pnpm typecheck
       - run: pnpm test
       - name: Build image

@@ -46,7 +46,10 @@ export async function registerMinecraftRoutes(app: FastifyInstance, mc: McServic
   app.get('/api/minecraft', async () => mc.refresh());
 
   for (const action of ['start', 'stop', 'restart'] as const) {
-    app.post(`/api/minecraft/${action}`, guarded(() => mc[action](), 204));
+    app.post(
+      `/api/minecraft/${action}`,
+      guarded(() => mc[action](), 204),
+    );
   }
 
   app.post(
