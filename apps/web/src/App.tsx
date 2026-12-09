@@ -1,5 +1,5 @@
 import { QueryClient, QueryClientProvider, useQuery } from '@tanstack/react-query';
-import type { ReactNode } from 'react';
+import { lazy, Suspense, type ReactNode } from 'react';
 import { BrowserRouter, Navigate, Outlet, Route, Routes, useLocation } from 'react-router';
 import { AppShell } from './components/AppShell';
 import { ToastProvider } from './components/Toast';
@@ -8,6 +8,11 @@ import { api, ApiRequestError } from './lib/api';
 import { Login } from './pages/Login';
 import { OverviewPage } from './pages/overview/OverviewPage';
 import { HeaderStatus, useTopology } from './pages/overview/topology';
+
+// xterm doubles the bundle; only the Minecraft tab needs it.
+const MinecraftPage = lazy(() =>
+  import('./pages/minecraft/MinecraftPage').then((m) => ({ default: m.MinecraftPage })),
+);
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const location = useLocation();
@@ -48,7 +53,7 @@ function Shell() {
   );
 }
 
-/** Filled in by the Minecraft, Containers and Logs tasks. */
+/** Filled in by the Containers and Logs tasks. */
 function Placeholder({ title }: { title: string }) {
   return (
     <div className="flex flex-col gap-6 px-4 py-5 md:px-[26px] md:py-[22px]">
@@ -69,7 +74,14 @@ export function AppRoutes() {
         }
       >
         <Route index element={<OverviewPage />} />
-        <Route path="minecraft" element={<Placeholder title="Minecraft" />} />
+        <Route
+          path="minecraft"
+          element={
+            <Suspense>
+              <MinecraftPage />
+            </Suspense>
+          }
+        />
         <Route path="containers" element={<Placeholder title="Контейнери" />} />
         <Route path="logs/:containerId?" element={<Placeholder title="Журнали" />} />
       </Route>

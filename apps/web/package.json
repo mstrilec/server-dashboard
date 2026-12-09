@@ -18,6 +18,8 @@
     "@radix-ui/react-toggle-group": "^1.2.4",
     "@sd/shared": "workspace:*",
     "@tanstack/react-query": "^5.108.7",
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-router": "^7.18.7",
