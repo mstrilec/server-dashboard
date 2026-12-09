@@ -16,6 +16,7 @@ updates:
   - package-ecosystem: docker-compose
     directories:
       - /deploy
+      - /deploy/minecraft
     schedule:
       interval: weekly
   - package-ecosystem: github-actions

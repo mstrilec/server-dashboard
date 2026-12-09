@@ -122,3 +122,129 @@ cd ~/server-dashboard && deploy/deploy.sh
   оновиш `DASHBOARD_ORIGINS`.
 - Порти, опубліковані Docker (`ports:`), обходять UFW. Тому панель працює в мережі хоста
   (її захищає правило UFW вище), а proxy і RCON опубліковані лише на `127.0.0.1`.
+
+## Переїзд Minecraft
+
+Сервер `~/minecraft-culture/allthemods` (NeoForge 21.1.259, MC 1.21.1, 470 модів) переїжджає
+з ручного `./run.sh` у контейнер `itzg/minecraft-server` (`deploy/minecraft/compose.yml`,
+проєкт `minecraft`). Файли сервера лишаються на місці — тека просто монтується в `/data`.
+Панель знаходить контейнер за міткою `dashboard.kind=minecraft`.
+
+- `restart: "no"`: після перезавантаження сервера Minecraft сам не стартує — запускай з
+  панелі або `docker compose start`.
+- Зупинка: **`docker compose stop`, а не `down`**. `stop` дає серверу до 120 с, щоб зберегти
+  світ; `down` ще й видаляє контейнер, після чого панель його не знайде.
+- Порт 25588 опублікований Docker-ом для всіх (як і зараз: він прокинутий на роутері й
+  відкритий в UFW). RCON — лише `127.0.0.1:25575`, для панелі.
+- Мережа контейнера — міст `mc-net`; правило `docker-lan-egress` (оновлене в репо
+  server-shell) не пускає контейнер у LAN і Tailscale (крок 15.6).
+
+### Що показала перевірка itzg (тег `2026.12.0`, скрипти образу і mc-image-helper)
+
+- **(а) `SKIP_SERVER_PROPERTIES=true` справді нічого не пише.** Скрипт
+  `start-setupServerProperties` при `true` лише логує `Skipping setup of server.properties` і
+  не створює й не змінює файл. Тому `server-port`, `online-mode` тощо лишаються як є, а
+  `ENABLE_RCON`/`RCON_PORT`/`RCON_PASSWORD` у `server.properties` **не** потрапляють — RCON
+  вмикається вручну (крок 15.3). Ці змінні все одно потрібні: з них образ налаштовує свій
+  `rcon-cli` (`docker exec ... rcon-cli list`).
+- **(б) `TYPE=NEOFORGE` на наявній інсталяції — перший старт ОДИН РАЗ запустить інсталятор.**
+  `mc-image-helper install-neoforge` пропускає встановлення, лише якщо в `/data` є його
+  маніфест з тією самою версією MC, NeoForge і URL інсталятора. Сервер ставили вручну,
+  маніфесту немає, тож на першому старті образ завантажить інсталятор NeoForge **21.1.259**
+  (тієї самої версії) і виконає `--installServer` у `/data`: оновить `libraries/` і
+  `run.sh`/`run.bat`, запише маніфест. `mods/`, `world/`, `config/` і `server.properties`
+  інсталятор не чіпає. Наступні старти нічого не встановлюють.
+  Крім того, якщо образ запускає сервер через `run.sh` (у лозі
+  `Using Forge supplied run.sh script...`), він **перезаписує `user_jvm_args.txt`** рядком
+  `$JVM_XX_OPTS -Xms8G -Xmx16G ...`. Тому в `JVM_XX_OPTS` мають бути всі флаги з
+  `user_jvm_args.txt` (без `-Xms/-Xmx`), а сам файл перед стартом копіюється (крок 15.3).
+  Рішення: лишаємо `TYPE=NEOFORGE` — це перевстановлення тієї самої версії, моди й світ не
+  зачіпаються. `TYPE=CUSTOM` не підходить: сучасний NeoForge стартує через
+  `@libraries/.../unix_args.txt`, а не через один jar, який очікує `CUSTOM_SERVER`.
+- **(в) Healthcheck образу ходить на `SERVER_PORT`.** `mc-health` виконує
+  `mc-monitor status --host localhost --port ${SERVER_PORT:-25565}`, тож `SERVER_PORT=25588`
+  обов'язковий. Типовий healthcheck образу (`start-period=2m`) для модпаку закороткий, тому в
+  compose `start_period: 10m`.
+- Інше: `UID/GID=1000` збігаються з `maksym`; образ робить `chown -R` теки, лише якщо її
+  власник не 1000, — тут не зробить нічого. `eula.txt` образ перезапише на `eula=true`.
+
+Ще не перевірено (дивитись у лозі на кроці 15.4): чи інсталятор 21.1.259 відпрацює без
+помилок на наявній теці і чим образ запускає сервер — `run.sh` чи shim-jar.
+
+### Кроки
+
+**15.2** (Claude, на сервері) Старий сервер зупинений, бекап світу:
+
+```sh
+pgrep -af java                   # порожньо
+ss -tln | grep 25588             # порожньо
+ls ~/minecraft-culture/allthemods/mods | wc -l   # записати кількість модів
+mkdir -p ~/backups && cp -a ~/minecraft-culture/allthemods/world ~/backups/world-pre-docker-20261209
+du -sh ~/minecraft-culture/allthemods/world ~/backups/world-pre-docker-20261209   # однаково (≈11 GB)
+```
+
+**15.3** (Claude) Копії файлів, які образ або інсталятор змінить, і RCON:
+
+```sh
+cd ~/minecraft-culture/allthemods
+cp -a server.properties server.properties.pre-docker
+cp -a user_jvm_args.txt user_jvm_args.txt.pre-docker
+cp -a run.sh run.sh.pre-docker
+```
+
+У `server.properties` змінити лише три рядки: `enable-rcon=true`, `rcon.port=25575`,
+`rcon.password=<RCON_PASSWORD з deploy/.env>`. `diff server.properties.pre-docker
+server.properties` показує рівно ці 3 рядки.
+
+```sh
+cd ~/server-dashboard/deploy/minecraft
+cp .env.example .env && chmod 600 .env
+# флаги JVM без -Xms/-Xmx, одним рядком — вставити в JVM_XX_OPTS='...'
+grep -v '^[[:space:]]*#' ~/minecraft-culture/allthemods/user_jvm_args.txt.pre-docker \
+  | tr -s ' \n' '\n' | grep -vE '^-Xm[sx]' | grep -v '^$' | paste -sd' '
+```
+
+У `.env`: `RCON_PASSWORD` (той самий, що в `deploy/.env`) і `JVM_XX_OPTS` в одинарних лапках.
+Без них compose відмовиться стартувати.
+
+**15.4** Запуск:
+
+```sh
+cd ~/server-dashboard/deploy/minecraft && docker compose up -d
+docker logs -f minecraft-minecraft-1    # до рядка "Done ("
+```
+
+Очікувано: один раз — встановлення NeoForge 21.1.259 (див. (б)), без завантаження модів;
+у лозі стільки ж модів, скільки в `logs/latest.log` до переїзду (470);
+`ls mods | wc -l` — як на кроці 15.2; `grep online-mode server.properties` → `false`;
+`diff server.properties.pre-docker server.properties` — ті самі 3 рядки RCON.
+
+**15.5** (з власником) Вхід у гру на `192.168.0.222:25588` (і друг ззовні, якщо є) — світ і
+база на місці; `docker exec minecraft-minecraft-1 rcon-cli list` відповідає. Звірити формат
+`neoforge tps` з тестом Task 7 (якщо відрізняється — виправити окремим комітом).
+
+**15.6** [власник, sudo] Оновити правило LAN (файл `docker-lan-egress` з репо server-shell
+скопіювати на сервер у `~/hardening/files/`):
+
+```sh
+sudo install -m 755 ~/hardening/files/docker-lan-egress /usr/local/sbin/docker-lan-egress && sudo systemctl restart docker-lan-egress
+```
+
+Перевірка: `sudo iptables -S DOCKER-USER | grep mc-net` — DROP для 192.168/16, 10/8,
+100.64/10, 169.254/16; з контейнера
+`docker exec minecraft-minecraft-1 bash -c 'timeout 3 bash -c "</dev/tcp/192.168.0.1/80"'`
+→ помилка або тайм-аут; гравці з LAN і Tailscale заходять як раніше.
+
+**15.7 Відкат** (лише за потреби):
+
+```sh
+cd ~/server-dashboard/deploy/minecraft && docker compose stop
+cd ~/minecraft-culture/allthemods
+cp server.properties.pre-docker server.properties
+cp user_jvm_args.txt.pre-docker user_jvm_args.txt
+cp run.sh.pre-docker run.sh
+./run.sh    # як раніше (tmux/screen)
+```
+
+**15.8** Видалити `~/backups/world-pre-docker-20261209` — лише коли власник скаже, що все
+гаразд.
