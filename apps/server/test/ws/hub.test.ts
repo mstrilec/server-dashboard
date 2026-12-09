@@ -168,6 +168,81 @@ describe('ws hub', () => {
     expect(stop).toHaveBeenCalledTimes(1);
   });
 
+  type Opts = Parameters<typeof logs.streamLogs>[2];
+  function captureStreams() {
+    const calls: Opts[] = [];
+    vi.mocked(logs.streamLogs).mockImplementation(async (_d, _id, o) => {
+      calls.push(o);
+      return () => {};
+    });
+    return calls;
+  }
+  const running = [{ id: 'x', state: 'running' }];
+
+  it('re-attaches with `since` when the container runs again after the stream ended', async () => {
+    const calls = captureStreams();
+    const { f, ws, next } = await connect();
+    send(ws, { type: 'subscribe', channel: 'logs:x' });
+    await settle();
+    expect(calls[0]!.tail).toBe(500);
+    calls[0]!.onLines(['old']);
+    calls[0]!.onEnd!();
+    expect(await next()).toEqual({ type: 'log', containerId: 'x', lines: ['old'] });
+    f.containers.emit('change', [{ id: 'x', state: 'exited' }]);
+    await settle();
+    expect(calls).toHaveLength(1);
+    f.containers.emit('change', running);
+    await settle();
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.tail).toBeUndefined();
+    expect(calls[1]!.since).toEqual(expect.any(Number));
+    calls[1]!.onLines(['new']);
+    expect(await next()).toEqual({ type: 'log', containerId: 'x', lines: ['new'] });
+  });
+
+  it('follows a container that was stopped when subscribed, once it starts', async () => {
+    const calls = captureStreams();
+    const { f, ws, next } = await connect();
+    send(ws, { type: 'subscribe', channel: 'logs:x' });
+    await settle();
+    calls[0]!.onEnd!(); // stopped container: stream ends right after the tail
+    f.containers.emit('change', running);
+    await settle();
+    expect(calls).toHaveLength(2);
+    calls[1]!.onLines(['started']);
+    expect(await next()).toEqual({ type: 'log', containerId: 'x', lines: ['started'] });
+  });
+
+  it('re-subscribing to a held logs channel revives an ended feed', async () => {
+    const calls = captureStreams();
+    const { ws } = await connect();
+    send(ws, { type: 'subscribe', channel: 'logs:x' });
+    await settle();
+    calls[0]!.onEnd!();
+    send(ws, { type: 'subscribe', channel: 'logs:x' });
+    await settle();
+    expect(calls).toHaveLength(2);
+    expect(calls[1]!.since).toEqual(expect.any(Number));
+  });
+
+  it('honours an unsubscribe that lands while the container lookup is in flight', async () => {
+    const calls = captureStreams();
+    const { f, ws, msgs } = await connect();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    (f.containers as unknown as { get: (id: string) => Promise<unknown> }).get = async () => {
+      await gate;
+      return summary('x');
+    };
+    send(ws, { type: 'subscribe', channel: 'logs:x' });
+    send(ws, { type: 'unsubscribe', channel: 'logs:x' });
+    await settle();
+    release();
+    await settle();
+    expect(calls).toHaveLength(0);
+    expect(msgs).toEqual([]);
+  });
+
   it('batches log lines at 200 per message', async () => {
     let onLines!: (l: string[]) => void;
     vi.mocked(logs.streamLogs).mockImplementation(async (_d, _id, o) => {

@@ -51,6 +51,13 @@ describe('streamLogs', () => {
     expect(stream.destroyed).toBe(true);
   });
 
+  it('passes `since` instead of tail when resuming', async () => {
+    const stream = new PassThrough();
+    const { docker, opts } = fakeDocker(true, stream);
+    await streamLogs(docker, 'c1', { since: 1700000000, onLines: vi.fn() });
+    expect(opts[0]).toEqual({ follow: true, stdout: true, stderr: true, since: 1700000000 });
+  });
+
   it('demultiplexes non-tty streams', async () => {
     const stream = new PassThrough();
     const { docker } = fakeDocker(false, stream);

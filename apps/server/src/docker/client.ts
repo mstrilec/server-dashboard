@@ -31,7 +31,8 @@ export interface LogsDocker {
       follow: true;
       stdout: true;
       stderr: true;
-      tail: number;
+      tail?: number;
+      since?: number;
     }): Promise<NodeJS.ReadableStream>;
   };
   modem: {

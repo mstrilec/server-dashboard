@@ -27,7 +27,10 @@ export class LineSplitter {
 const clean = (line: string) => line.replace(/\r/g, '').replace(ANSI, '');
 
 export interface StreamLogsOptions {
-  tail: number;
+  /** Initial tail; omit together with `since` for the whole log. */
+  tail?: number;
+  /** Only output since this unix time (seconds). */
+  since?: number;
   onLines: (lines: string[]) => void;
   /** Called once when the docker stream ends or fails after it was established. */
   onEnd?: () => void;
@@ -45,7 +48,8 @@ export async function streamLogs(
     follow: true,
     stdout: true,
     stderr: true,
-    tail: opts.tail,
+    ...(opts.tail === undefined ? {} : { tail: opts.tail }),
+    ...(opts.since === undefined ? {} : { since: opts.since }),
   });
 
   const splitters: LineSplitter[] = [];

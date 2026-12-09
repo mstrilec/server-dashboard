@@ -1,5 +1,10 @@
 import fastifyWebsocket from '@fastify/websocket';
-import { ClientMessageSchema, type Channel, type ServerMessage } from '@sd/shared';
+import {
+  ClientMessageSchema,
+  type Channel,
+  type ContainerSummary,
+  type ServerMessage,
+} from '@sd/shared';
 import type { FastifyInstance } from 'fastify';
 import type WebSocket from 'ws';
 import { isAllowedOrigin } from '../auth/origin.js';
@@ -29,12 +34,20 @@ interface LogFeed {
   pending: string[];
   timer: NodeJS.Timeout | null;
   stop: (() => void) | null;
+  /** Destroyed: no subscribers left (or shutdown). */
   closed: boolean;
+  /** Bumped on every (re)attach so callbacks of an older docker stream are ignored. */
+  gen: number;
+  attaching: boolean;
+  /** Unix seconds when the docker stream ended; null while streaming. Subscribers stay attached. */
+  endedAt: number | null;
 }
 
 export class Hub {
   private readonly subs = new Map<WebSocket, Set<Channel>>();
   private readonly feeds = new Map<string, LogFeed>();
+  /** logs subscriptions whose container lookup is still in flight. */
+  private readonly pendingLogs = new WeakMap<WebSocket, Set<Channel>>();
 
   constructor(private readonly deps: HubDeps) {}
 
@@ -44,8 +57,10 @@ export class Hub {
 
     const onSnapshot = (data: unknown) =>
       this.publish('metrics', { type: 'metrics', data } as ServerMessage);
-    const onChange = (data: unknown) =>
-      this.publish('containers', { type: 'containers', data } as ServerMessage);
+    const onChange = (data: ContainerSummary[]) => {
+      this.publish('containers', { type: 'containers', data });
+      this.reattachEnded(data);
+    };
     sampler.on('snapshot', onSnapshot);
     containers.on('change', onChange);
     app.addHook('onClose', async () => {
@@ -122,7 +137,14 @@ export class Hub {
 
   private async subscribe(socket: WebSocket, channel: Channel): Promise<void> {
     const mine = this.subs.get(socket);
-    if (!mine || mine.has(channel)) return;
+    if (!mine) return;
+    if (mine.has(channel)) {
+      // Already subscribed: for logs, make sure the feed is alive (it may have ended).
+      if (channel.startsWith('logs:') && !this.pendingLogs.get(socket)?.has(channel)) {
+        this.resumeFeed(socket, channel.slice('logs:'.length));
+      }
+      return;
+    }
 
     if (channel === 'metrics') {
       mine.add(channel);
@@ -134,13 +156,23 @@ export class Hub {
       this.send(socket, { type: 'containers', data });
     } else if (channel.startsWith('logs:')) {
       const id = channel.slice('logs:'.length);
-      if (!(await this.deps.containers.get(id))) {
+      // Record the subscription before awaiting so an unsubscribe in the window is honoured.
+      mine.add(channel);
+      const pending = this.pendingLogs.get(socket) ?? new Set<Channel>();
+      pending.add(channel);
+      this.pendingLogs.set(socket, pending);
+      let found: unknown;
+      try {
+        found = await this.deps.containers.get(id);
+      } finally {
+        pending.delete(channel);
+      }
+      if (!mine.has(channel) || !this.subs.has(socket)) return; // unsubscribed / closed meanwhile
+      if (!found) {
+        mine.delete(channel);
         this.send(socket, { type: 'error', message: 'Контейнер не знайдено' });
         return;
       }
-      // The socket may have closed, or subscribed concurrently, while we were awaiting.
-      if (!this.subs.has(socket) || mine.has(channel)) return;
-      mine.add(channel);
       this.joinFeed(socket, id);
     } else {
       this.send(socket, { type: 'error', message: 'Невідоме повідомлення' });
@@ -163,7 +195,7 @@ export class Hub {
   }
 
   private joinFeed(socket: WebSocket, id: string): void {
-    let feed = this.feeds.get(id);
+    const feed = this.feeds.get(id);
     if (feed) {
       this.flushFeed(id, feed); // so the replay below doesn't duplicate pending lines
       if (feed.recent.length) {
@@ -179,25 +211,62 @@ export class Hub {
       timer: null,
       stop: null,
       closed: false,
+      gen: 0,
+      attaching: false,
+      endedAt: null,
     };
-    feed = created;
     this.feeds.set(id, created);
+    this.attach(id, created);
+  }
+
+  /** Re-attaches an ended feed (new output only); recreates a missing one. */
+  private resumeFeed(socket: WebSocket, id: string): void {
+    const feed = this.feeds.get(id);
+    if (!feed) this.joinFeed(socket, id);
+    else if (feed.endedAt !== null && !feed.attaching) this.attach(id, feed, feed.endedAt);
+  }
+
+  /** Container list changed: feeds whose stream ended follow the container once it runs again. */
+  private reattachEnded(summaries: ContainerSummary[]): void {
+    for (const [id, feed] of this.feeds) {
+      if (feed.endedAt === null || feed.attaching) continue;
+      if (summaries.some((c) => c.id === id && c.state === 'running')) {
+        this.attach(id, feed, feed.endedAt);
+      }
+    }
+  }
+
+  /** Starts a docker log stream: initial tail, or only output since `since` (unix seconds). */
+  private attach(id: string, feed: LogFeed, since?: number): void {
+    const gen = ++feed.gen;
+    feed.attaching = true;
+    feed.endedAt = null;
     streamLogs(this.deps.docker, id, {
-      tail: TAIL,
-      onLines: (lines) => this.pushLines(id, created, lines),
+      ...(since === undefined ? { tail: TAIL } : { since }),
+      onLines: (lines) => {
+        if (gen === feed.gen) this.pushLines(id, feed, lines);
+      },
       onEnd: () => {
-        this.flushFeed(id, created);
-        if (this.feeds.get(id) === created) this.feeds.delete(id);
-        created.closed = true;
+        if (gen !== feed.gen || feed.closed) return;
+        this.flushFeed(id, feed);
+        feed.stop = null;
+        feed.endedAt = Math.floor(Date.now() / 1000);
       },
     }).then(
       (stop) => {
-        if (created.closed) stop();
-        else created.stop = stop;
+        feed.attaching = false;
+        if (feed.closed || gen !== feed.gen) stop();
+        else if (feed.endedAt === null) feed.stop = stop;
       },
       () => {
-        const sockets = [...created.sockets];
-        this.destroyFeed(id, created);
+        feed.attaching = false;
+        if (feed.closed || gen !== feed.gen) return;
+        if (since !== undefined) {
+          feed.endedAt = since; // retry on the next container change
+          return;
+        }
+        const sockets = [...feed.sockets];
+        this.destroyFeed(id, feed);
         for (const s of sockets) {
           this.subs.get(s)?.delete(`logs:${id}`);
           this.send(s, { type: 'error', message: 'Не вдалося отримати логи' });
