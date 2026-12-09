@@ -5,12 +5,16 @@ import Fastify, { type FastifyInstance, type FastifyServerOptions } from 'fastif
 import { originGuard } from './auth/origin.js';
 import { classifyPath, registerSession } from './auth/session.js';
 import type { Config } from './config.js';
+import type { MetricsHistory } from './metrics/history.js';
+import type { MetricsSampler } from './metrics/sampler.js';
 import { registerAuthRoutes } from './routes/auth.js';
+import { registerMetricsRoutes } from './routes/metrics.js';
 
 /** Services from later tasks are added here as optional fields (fakes in tests). */
 export interface AppDeps {
   config: Config;
   logger?: FastifyServerOptions['logger'];
+  metrics?: { sampler: MetricsSampler; history: MetricsHistory };
 }
 
 async function registerWeb(app: FastifyInstance, webDist: string): Promise<void> {
@@ -48,7 +52,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   app.addHook('onRequest', originGuard(config.origins));
   await registerSession(app, config);
   await registerAuthRoutes(app, config);
-  // Later tasks: if (deps.metrics) await registerMetricsRoutes(app, deps.metrics); etc.
+  if (deps.metrics) await registerMetricsRoutes(app, deps.metrics.history);
+  // Later tasks register their routes here when their service is present in deps.
   if (config.webDist) await registerWeb(app, config.webDist);
 
   return app;
