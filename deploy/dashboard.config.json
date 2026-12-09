@@ -1,0 +1,20 @@
+{
+  "host": { "label": "strlts-server" },
+  "nodes": [
+    {
+      "id": "pokedrop",
+      "label": "pokedrop",
+      "side": "left",
+      "match": { "project": "pokedrop-prod" }
+    },
+    { "id": "minecraft", "label": "Minecraft", "side": "left", "match": { "kind": "minecraft" } },
+    {
+      "id": "tailscale",
+      "label": "Tailscale",
+      "side": "right",
+      "static": { "description": "Funnel для pokedrop" }
+    },
+    { "id": "photos", "label": "Фото і відео", "side": "right", "planned": true },
+    { "id": "ai", "label": "AI-хмара", "side": "right", "planned": true }
+  ]
+}

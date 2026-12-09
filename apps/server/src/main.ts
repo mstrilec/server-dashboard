@@ -11,6 +11,7 @@ import { isPortInUse } from './minecraft/port-check.js';
 import { createRcon } from './minecraft/rcon.js';
 import { MetricsHistory } from './metrics/history.js';
 import { MetricsSampler } from './metrics/sampler.js';
+import { loadTopologyConfig } from './topology/topology.js';
 
 const config = loadConfig(process.env);
 
@@ -52,7 +53,16 @@ const minecraft = new McService({
   },
 });
 
-const app = await buildApp({ config, metrics: { sampler, history }, containers, docker, minecraft });
+const topology = await loadTopologyConfig(config.topologyConfigPath);
+
+const app = await buildApp({
+  config,
+  metrics: { sampler, history },
+  containers,
+  docker,
+  minecraft,
+  topology,
+});
 app.addHook('onClose', async () => {
   sampler.stop();
   minecraft.stopPolling();

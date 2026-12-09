@@ -14,6 +14,8 @@ import { registerAuthRoutes } from './routes/auth.js';
 import { registerContainerRoutes } from './routes/containers.js';
 import { registerMinecraftRoutes } from './routes/minecraft.js';
 import { registerMetricsRoutes } from './routes/metrics.js';
+import { registerTopologyRoutes } from './routes/topology.js';
+import type { TopologyConfig } from './topology/topology.js';
 import { Hub } from './ws/hub.js';
 
 /** Services from later tasks are added here as optional fields (fakes in tests). */
@@ -25,6 +27,8 @@ export interface AppDeps {
   minecraft?: McService;
   /** Needed (with metrics and containers) for the realtime hub. */
   docker?: LogsDocker;
+  /** Loaded once at boot; defaults to an empty topology. */
+  topology?: TopologyConfig;
 }
 
 async function registerWeb(app: FastifyInstance, webDist: string): Promise<void> {
@@ -65,6 +69,13 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   if (deps.metrics) await registerMetricsRoutes(app, deps.metrics.history);
   if (deps.containers) await registerContainerRoutes(app, deps.containers);
   if (deps.minecraft) await registerMinecraftRoutes(app, deps.minecraft);
+  if (deps.metrics && deps.containers) {
+    await registerTopologyRoutes(app, {
+      containers: deps.containers,
+      sampler: deps.metrics.sampler,
+      config: deps.topology ?? { host: { label: 'strlts-server' }, nodes: [] },
+    });
+  }
   if (deps.metrics && deps.containers && deps.docker) {
     await new Hub({
       containers: deps.containers,
