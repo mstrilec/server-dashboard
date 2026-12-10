@@ -1,0 +1,43 @@
+/* Palettes from the approved mockup. :root without data-theme = catppuccin. */
+:root,
+[data-theme='catppuccin'] {
+  --bg: #1e1e2e; --bg2: #181825; --s0: #313244; --s1: #45475a; --line: #585b70;
+  --tx: #cdd6f4; --sub: #a6adc8; --mut: #6f7389; /* підібрано під контраст 3:1 */
+  --ac: #cba6f7; --ac2: #f5c2e7; --ok: #a6e3a1; --warn: #f9e2af; --bad: #f38ba8; --info: #89b4fa; --c2: #94e2d5;
+  color-scheme: dark;
+}
+
+[data-theme='rosepine'] {
+  --bg: #191724; --bg2: #13111e; --s0: #1f1d2e; --s1: #26233a; --line: #403d52;
+  --tx: #e0def4; --sub: #908caa; --mut: #6e6a86;
+  --ac: #ebbcba; --ac2: #eb6f92; --ok: #9ccfd8; --warn: #f6c177; --bad: #eb6f92; --info: #c4a7e7; --c2: #31748f;
+  color-scheme: dark;
+}
+
+[data-theme='tokyo'] {
+  --bg: #1a1b26; --bg2: #16161e; --s0: #24283b; --s1: #2f344d; --line: #414868;
+  --tx: #c0caf5; --sub: #a9b1d6; --mut: #606a99; /* підібрано під контраст 3:1 */
+  --ac: #7aa2f7; --ac2: #bb9af7; --ok: #9ece6a; --warn: #e0af68; --bad: #f7768e; --info: #7dcfff; --c2: #73daca;
+  color-scheme: dark;
+}
+
+[data-theme='gruvbox'] {
+  --bg: #282828; --bg2: #1d2021; --s0: #3c3836; --s1: #504945; --line: #665c54;
+  --tx: #ebdbb2; --sub: #bdae93; --mut: #928374;
+  --ac: #fabd2f; --ac2: #fe8019; --ok: #b8bb26; --warn: #fabd2f; --bad: #fb4934; --info: #83a598; --c2: #8ec07c;
+  color-scheme: dark;
+}
+
+[data-theme='nord'] {
+  --bg: #2e3440; --bg2: #272c36; --s0: #3b4252; --s1: #434c5e; --line: #4c566a;
+  --tx: #eceff4; --sub: #d8dee9; --mut: #7b88a1;
+  --ac: #88c0d0; --ac2: #b48ead; --ok: #a3be8c; --warn: #ebcb8b; --bad: #bf616a; --info: #81a1c1; --c2: #8fbcbb;
+  color-scheme: dark;
+}
+
+[data-theme='latte'] {
+  --bg: #eff1f5; --bg2: #e6e9ef; --s0: #ccd0da; --s1: #bcc0cc; --line: #acb0be;
+  --tx: #4c4f69; --sub: #5c5f77; --mut: #7d8195; /* підібрано під контраст 3:1 */
+  --ac: #8839ef; --ac2: #ea76cb; --ok: #40a02b; --warn: #df8e1d; --bad: #d20f39; --info: #1e66f5; --c2: #179299;
+  color-scheme: light;
+}

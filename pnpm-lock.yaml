@@ -96,13 +96,7 @@ importers:
 
   apps/web:
     dependencies:
-      '@fontsource/golos-text':
-        specifier: ^5.3.1
-        version: 5.3.1
       '@fontsource/jetbrains-mono':
-        specifier: ^5.3.1
-        version: 5.3.1
-      '@fontsource/unbounded':
         specifier: ^5.3.1
         version: 5.3.1
       '@radix-ui/react-dialog':
@@ -542,14 +536,8 @@ packages:
   '@fastify/websocket@11.3.8':
     resolution: {integrity: sha512-S4FhzLUOl0RNz0/sk93TP1DX4vhObG4y9nG3RzTH2O/iyrVhJm1uSxvYbpj8EGI1pCfFOz0BUOBR9I1aOwqy3g==}
 
-  '@fontsource/golos-text@5.3.1':
-    resolution: {integrity: sha512-/t2EtyLC18NR4LiE2r1vbUbcnJyVVovmIkiNZsc1e8xon1BR76xmHLzGiiclP8EP31Vfw2kfyEUpdtuFPvn7Vg==}
-
   '@fontsource/jetbrains-mono@5.3.1':
     resolution: {integrity: sha512-3OfoLKmS/+uhTMWUhJRlrzkw/1L0fFQ76nMa6KEa4XooF2vI1h8kFIf2G7LOt9GMiYnXWHBfFKwDjrpjqy/5bQ==}
-
-  '@fontsource/unbounded@5.3.1':
-    resolution: {integrity: sha512-X1xvgcIEPHZ3CdsDlp/s7F8LNNg6IzuIuGKqd8QU6MHcrD9J2+AL3kcb/KO8M+4mS4aS9fEnKrEGWDt4sSK0Ew==}
 
   '@grpc/grpc-js@1.14.7':
     resolution: {integrity: sha512-W4W/fcBMGRVtG6dW2c7cw2mnpS3hvbBd+oQXjh2iYFTZDk1JJmcNqkM5KSaPubQpamlUUurrlb7G1s9NJeERmQ==}
@@ -3341,11 +3329,7 @@ snapshots:
       - bufferutil
       - utf-8-validate
 
-  '@fontsource/golos-text@5.3.1': {}
-
   '@fontsource/jetbrains-mono@5.3.1': {}
-
-  '@fontsource/unbounded@5.3.1': {}
 
   '@grpc/grpc-js@1.14.7':
     dependencies:

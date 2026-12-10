@@ -10,6 +10,14 @@
       href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%231B2230'/%3E%3Crect x='4' y='4' width='8' height='8' fill='%23F0B23E'/%3E%3C/svg%3E"
     />
     <title>strlts</title>
+    <script>
+      try {
+        var t = localStorage.getItem('strlts.theme');
+        if (['catppuccin', 'rosepine', 'tokyo', 'gruvbox', 'nord', 'latte'].indexOf(t) !== -1) {
+          document.documentElement.setAttribute('data-theme', t);
+        }
+      } catch (e) {}
+    </script>
   </head>
   <body>
     <div id="root"></div>

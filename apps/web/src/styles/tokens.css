@@ -1,27 +1,34 @@
-/* Palette from spec §8, verbatim (prettier would lowercase the hex). */
-/* prettier-ignore */
+@import './themes.css';
+
+/* Derived glass tokens; the palette itself lives in themes.css. */
 :root {
-  --bg: #1B2230;
-  --raise: #242D3D;
-  --raise-2: #2C3649;
-  --line: #33405A;
-  --wire: #4A5873;
-  --text: #E6E9EF;
-  --mute: #8D97AB;
-  --lamp: #F0B23E;
-  --moss: #6FA35B;
-  --red: #C8553D;
-  --console: #121823;
+  --glass: color-mix(in srgb, var(--bg) 72%, transparent);
+  --glass-line: color-mix(in srgb, var(--line) 55%, transparent);
+  --on-ac: var(--bg);
+  --ac-soft: color-mix(in srgb, var(--ac) 18%, transparent);
+  --console: var(--bg2);
 
-  /* Derived shades used by the approved mockups. */
-  --control: #34405A; /* plain buttons, empty meter cells, segmented thumb */
-  --control-hover: #3D4A66;
-  --lamp-hover: #F5C362;
-  --on-lamp: #2A1E05; /* text on lamp */
-  --red-text: #E58A77; /* red as text: #C8553D is too dark for small text on bg */
-  --hub-line: #56647F;
-  --console-text: #B9C2D3;
-  --console-dim: #5E6A80;
+  /* TEMPORARY v1 aliases so old pages keep building; removed in Task 8. */
+  --raise: var(--s0);
+  --raise-2: var(--s1);
+  --wire: var(--line);
+  --text: var(--tx);
+  --mute: var(--mut);
+  --lamp: var(--ac);
+  --moss: var(--ok);
+  --red: var(--bad);
+  --control: var(--s1);
+  --control-hover: var(--line);
+  --lamp-hover: color-mix(in srgb, var(--ac) 85%, var(--tx));
+  --on-lamp: var(--on-ac);
+  --red-text: var(--bad);
+  --hub-line: var(--line);
+  --console-text: var(--sub);
+  --console-dim: var(--mut);
+}
 
-  color-scheme: dark;
+html {
+  transition:
+    background-color 0.25s,
+    color 0.25s;
 }
