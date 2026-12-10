@@ -18,7 +18,10 @@ services:
       TOPOLOGY_CONFIG: /config/dashboard.config.json
     volumes:
       - dashboard-data:/data
-      - /:/host:ro
+      # Лише os-release, НЕ весь корінь: панель працює з uid 1000 (= maksym) і з / бачила б
+      # усе, що може прочитати maksym (ключі, .env, сокети). Змонтований файл повідомляє
+      # statfs своєї файлової системи — кореня хоста, тож диск на огляді рахується з нього.
+      - /etc/os-release:/host/etc/os-release:ro
       - /home/maksym/minecraft-culture/allthemods:/mc:ro
       - ./dashboard.config.json:/config/dashboard.config.json:ro
     read_only: true
@@ -30,6 +33,11 @@ services:
       - no-new-privileges:true
     mem_limit: 512m
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: '50m'
+        max-file: '3'
     labels:
       - dashboard.protected=true
     # В образі немає curl, тому перевірка через fetch у node.
@@ -75,6 +83,11 @@ services:
     tmpfs:
       - /run
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: '50m'
+        max-file: '3'
     labels:
       - dashboard.protected=true
 

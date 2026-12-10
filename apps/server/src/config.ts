@@ -10,6 +10,10 @@ export interface Config {
   rcon: { host: string; port: number; password: string };
   mcPort: number;
   mcDataDir: string;
+  /**
+   * Where the host's /etc/os-release is mounted (`<hostRoot>/etc/os-release`). OS name and disk
+   * usage (statfs of that file = the host root filesystem) come from it; missing -> disk null.
+   */
   hostRoot: string;
   dataDir: string;
   topologyConfigPath: string;

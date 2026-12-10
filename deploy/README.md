@@ -5,9 +5,16 @@
 
 Як це влаштовано:
 
-- **dashboard** — сама панель. Мережа хоста, порт `8090`. Хост бачить лише для читання
-  (`/` → `/host`), теку Minecraft теж лише для читання (`/mc`), дані (історія метрик) — у томі
+- **dashboard** — сама панель. Мережа хоста, порт `8090`. З хоста бачить лише один файл,
+  `/etc/os-release` → `/host/etc/os-release` (назва ОС; `statfs` цього файлу дає диск кореня
+  хоста), теку Minecraft лише для читання (`/mc`), дані (історія метрик) — у томі
   `dashboard-data`. Файлова система контейнера лише для читання, без capabilities, ліміт 512 МБ.
+- **Чому не весь корінь хоста.** Панель працює як uid 1000, тобто той самий користувач, що
+  `maksym`. З `/` у контейнері вона могла б прочитати все, що читає `maksym`: SSH-ключі,
+  `.env` з секретами, файли інших проєктів, сокети на хості. Тож якщо панель зламають, зловмисник
+  отримав би все це. Тому змонтований лише `os-release`.
+- Логи всіх трьох контейнерів (панель, proxy, Minecraft) обмежені: `json-file`, до 3 файлів по
+  50 МБ.
 - **socket-proxy** — єдиний шлях панелі до Docker, лише на `127.0.0.1:2375`. Дозволяє: список,
   стан і пам'ять контейнерів, події, логи, `start`, `stop`, `restart` і `kill` (`kill` іде в
   комплекті з `ALLOW_RESTARTS`). Ці дії proxy дозволяє для **будь-якого** контейнера, включно
@@ -61,18 +68,21 @@ curl -s http://127.0.0.1:2375/containers/json                                   
 curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:8090/api/containers              # 401
 # pokedrop не постраждав
 curl -sI https://strlts-server.taila1be08.ts.net                                           # 200
-# панель не може обійти proxy через сокет хоста: має бути EACCES
-docker exec server-dashboard-dashboard-1 node -e "require('net').connect('/host/run/docker.sock').on('error',e=>{console.log(e.code);process.exit(e.code==='EACCES'?0:1)}).on('connect',()=>{console.log('CONNECTED');process.exit(1)})"
+# з хоста в контейнері лише os-release: має бути рівно /host/etc/os-release
+docker exec server-dashboard-dashboard-1 find /host
 ```
 
-Останнє: панель працює як uid 1000 (той самий, що `maksym`) і бачить хост у `/host`, але
-без групи `docker`. Тому прямий доступ до `docker.sock` має бути заборонений (`EACCES`), інакше
-панель могла б обійти обмеження proxy. `CONNECTED` — це проблема, і її треба розібрати до
-кроків власника.
+Останнє: панель працює як uid 1000 (той самий, що `maksym`), тому корінь хоста в неї не
+змонтований (див. вище). `find /host` має показати лише `/host`, `/host/etc` і
+`/host/etc/os-release`. Будь-що інше (наприклад, `/host/run/docker.sock` чи `/host/home`)
+означає, що в `compose.yml` повернувся ширший том, і це треба розібрати до кроків власника.
 
 Після входу (cookie через `curl -c`) знімок метрик має збігатися з хостом у межах похибки:
-RAM — `free -b`, диск — `df -B1 /`, температура — `sensors` або `/sys/class/hwmon`,
-аптайм — `uptime -s`.
+RAM — `free -b`, температура — `sensors` або `/sys/class/hwmon`, аптайм — `uptime -s`.
+Диск — з `df -B1 /`: «використано» на огляді = стовпець `Used`, «всього» = `1B-blocks`,
+відсоток = `Use%` (як і `df`, панель не рахує зарезервовані для root блоки ні зайнятими, ні
+вільними, тому `Used + Avail` менше за `1B-blocks`). Якщо диск показує «—», то файл
+`/host/etc/os-release` у контейнері не читається.
 
 ## Кроки власника (потрібен sudo)
 
@@ -96,6 +106,28 @@ sudo tailscale serve --bg --https=8443 http://127.0.0.1:8090
 Funnel; з телефона з Tailscale відкривається `https://strlts-server.taila1be08.ts.net:8443`.
 
 Відкат: `sudo tailscale serve --https=8443 off`.
+
+**Cookie через Tailscale має бути `Secure`.** Увійди з телефона чи ПК на
+`https://strlts-server.taila1be08.ts.net:8443` і в DevTools (Application → Cookies) переконайся,
+що в cookie `sd_session` стоїть `Secure`. Панель ставить `Secure`, коли запит прийшов по HTTPS, а
+про це їй каже заголовок `X-Forwarded-Proto: https` від `tailscale serve`. Цей заголовок
+панель приймає лише від `127.0.0.1` (`trustProxy: '127.0.0.1'` у `apps/server/src/app.ts`), а
+`tailscale serve` ходить на панель саме з `127.0.0.1`. Від інших адрес заголовок ігнорується,
+тож підробити HTTPS з LAN не вийде. Якщо `Secure` немає, значить `tailscale serve` не надіслав
+`X-Forwarded-Proto` (стара версія Tailscale). Тоді онови Tailscale
+(`sudo apt update && sudo apt install --only-upgrade tailscale`), перезайди і перевір знову.
+Вхід працює і без `Secure`, бо шлях до телефона все одно під TLS Tailscale, але **не**
+розширюй `trustProxy` на інші адреси, щоб це обійти.
+
+**`maksym` не має бути оператором Tailscale:**
+
+```sh
+tailscale debug prefs | grep -i operator
+```
+
+Має бути порожньо або `"OperatorUser": ""`. Оператор може без sudo змінювати `serve`/`funnel`,
+тобто відкрити панель (чи що завгодно) в інтернет. Якщо там стоїть `maksym`, прибери:
+`sudo tailscale set --operator=`.
 
 ## Оновлення
 
@@ -209,12 +241,20 @@ server.properties` показує рівно ці 3 рядки.
 cd ~/server-dashboard/deploy/minecraft
 cp .env.example .env && chmod 600 .env
 # флаги JVM без -Xms/-Xmx, одним рядком — вставити в JVM_XX_OPTS='...'
-grep -v '^[[:space:]]*#' ~/minecraft-culture/allthemods/user_jvm_args.txt.pre-docker \
-  | tr -s ' \n' '\n' | grep -vE '^-Xm[sx]' | grep -v '^$' | paste -sd' '
+# tr -d '\r' — файл міг прийти з Windows; sed прибирає і цілі рядки-коментарі, і "# ..." у кінці рядка
+tr -d '\r' < ~/minecraft-culture/allthemods/user_jvm_args.txt.pre-docker \
+  | sed 's/#.*//' | tr -s ' \t\n' '\n' | grep -vE '^-Xm[sx]' | grep -v '^$' | paste -sd' '
 ```
 
 У `.env`: `RCON_PASSWORD` (той самий, що в `deploy/.env`) і `JVM_XX_OPTS` в одинарних лапках.
 Без них compose відмовиться стартувати.
+
+Якщо команда нічого не вивела (у файлі лише `-Xms/-Xmx` і коментарі), постав
+`JVM_XX_OPTS='-Dfile.encoding=UTF-8'`. На Java 21 це й так типове значення, тобто флаг нічого не
+змінює. Порожнім `JVM_XX_OPTS` лишати не можна, і це навмисно: у `compose.yml` стоїть
+`${JVM_XX_OPTS:?}`, а не `${JVM_XX_OPTS:-}`. Образ перезаписує `user_jvm_args.txt`, тож якщо
+забути перенести флаги, вони тихо зникли б. Перевірка `:?` це ловить, а явний нейтральний флаг
+означає «флагів справді немає».
 
 **[власник вирішує] перед 15.4.** Без «так» від власника переїзд зупиняється тут. Що
 станеться, якщо запустити контейнер з `TYPE=NEOFORGE` (див. (б)):
@@ -245,9 +285,25 @@ docker logs -f minecraft-minecraft-1    # до рядка "Done ("
 `ls mods | wc -l` — як на кроці 15.2; `grep online-mode server.properties` → `false`;
 `diff server.properties.pre-docker server.properties` — ті самі 3 рядки RCON.
 
+Рядки консолі мають починатися з `[` (час і потік, наприклад `[12:34:56] [Server thread/INFO]`),
+а не з `> ` (запрошення JLine; контейнер має `tty: true`):
+
+```sh
+docker logs --tail 20 minecraft-minecraft-1 | cut -c1-40
+```
+
+Якщо бачиш `> ` чи сміття з керувальних символів, у консолі панелі буде те саме. Тоді додай
+`-Dterminal.jline=false` у кінець `JVM_XX_OPTS` у `deploy/minecraft/.env` і перестворіть
+контейнер: `docker compose up -d`.
+
 **15.5** (з власником) Вхід у гру на `192.168.0.222:25588` (і друг ззовні, якщо є) — світ і
 база на місці; `docker exec minecraft-minecraft-1 rcon-cli list` відповідає. Звірити формат
 `neoforge tps` з тестом Task 7 (якщо відрізняється — виправити окремим комітом).
+
+Кирилиця через RCON: на вкладці Minecraft у панелі введи `say Перевірка: привіт` і подивись у
+чат гри. Має бути саме `[Server] Перевірка: привіт`, а не `?????` чи кракозябри. Тим самим шляхом
+панель шле `say Сервер зупиняється` перед зупинкою. Якщо текст зіпсований, записати сюди і
+виправити окремим комітом.
 
 **15.6** [власник, sudo] Оновити правило LAN (файл `docker-lan-egress` з репо server-shell
 скопіювати на сервер у `~/hardening/files/`):
@@ -263,6 +319,8 @@ sudo install -m 755 ~/hardening/files/docker-lan-egress /usr/local/sbin/docker-l
 
 **15.7 Відкат** (лише за потреби):
 
+1. Зупинити контейнер і повернути файли, які змінили образ та інсталятор:
+
 ```sh
 cd ~/server-dashboard/deploy/minecraft && docker compose stop
 cd ~/minecraft-culture/allthemods
@@ -270,11 +328,10 @@ cp server.properties.pre-docker server.properties
 cp user_jvm_args.txt.pre-docker user_jvm_args.txt
 cp run.sh.pre-docker run.sh
 mv libraries libraries.docker && cp -a libraries.pre-docker libraries
-./run.sh    # як раніше (tmux/screen)
 ```
 
-Якщо пошкоджено світ: спершу зупинити контейнер (`docker compose stop`, як вище) або
-`./run.sh`. Пошкоджений світ не видаляти, а відсунути вбік, і повернути копію:
+2. Лише якщо пошкоджено світ — **до** запуску `./run.sh`, поки сервер стоїть. Пошкоджений світ
+   не видаляти, а відсунути вбік, і повернути копію:
 
 ```sh
 cd ~/minecraft-culture/allthemods
@@ -283,7 +340,14 @@ cp -a ~/backups/world-pre-docker-20261209 world
 du -sh world ~/backups/world-pre-docker-20261209   # однаково
 ```
 
-Після запуску гра відкриє світ у стані на момент кроку 15.2.
+Гра відкриє світ у стані на момент кроку 15.2.
+
+3. Запустити як раніше:
+
+```sh
+cd ~/minecraft-culture/allthemods && ./run.sh    # як раніше (tmux/screen)
+```
 
 **15.8** Видалити `~/backups/world-pre-docker-20261209` — лише коли власник скаже, що все
-гаразд. Тоді ж можна прибрати `libraries.pre-docker`.
+гаразд. Тоді ж можна прибрати `libraries.pre-docker` і `libraries.docker` (є, якщо робили
+відкат 15.7).

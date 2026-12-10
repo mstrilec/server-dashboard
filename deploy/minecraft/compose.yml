@@ -12,6 +12,11 @@ services:
     restart: 'no'
     stop_grace_period: 120s
     mem_limit: 20g
+    logging:
+      driver: json-file
+      options:
+        max-size: '50m'
+        max-file: '3'
     ports:
       - '25588:25588/tcp'
       - '127.0.0.1:25575:25575/tcp'
@@ -28,6 +33,7 @@ services:
       MAX_MEMORY: 16G
       # Образ ПЕРЕЗАПИСУЄ user_jvm_args.txt рядком "$JVM_XX_OPTS -Xmx.. -Xms..", тож тут мають
       # бути всі флаги з user_jvm_args.txt, крім -Xms/-Xmx. Значення — у .env (крок 15.3).
+      # `:?`, а не `:-`, навмисно: забуті флаги інакше тихо зникли б (див. README, крок 15.3).
       JVM_XX_OPTS: ${JVM_XX_OPTS:?JVM_XX_OPTS не задано в deploy/minecraft/.env}
       # Образ не чіпає server.properties (server-port, online-mode тощо). RCON увімкнено
       # в server.properties вручну (крок 15.3), SERVER_PORT потрібен для healthcheck образу.

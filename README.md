@@ -16,5 +16,8 @@ pnpm --filter web dev      # Vite на http://localhost:5173, /api проксу�
 розробки додай у локальний `apps/server/.env` (не в git) `http://localhost:5173`, наприклад
 `DASHBOARD_ORIGINS=http://localhost:5173`.
 
-`pnpm lint`, `pnpm typecheck`, `pnpm test` — перевірки всього репо; `pnpm --filter web test` —
+Локально диск на огляді показує «—»: панель рахує його через `HOST_ROOT/etc/os-release`
+(`/host/etc/os-release`, на сервері це змонтований файл хоста), а локально його немає.
+
+`pnpm lint`, `pnpm exec prettier --check .`, `pnpm typecheck`, `pnpm test` — перевірки всього репо; `pnpm --filter web test` —
 лише тести вебу.
