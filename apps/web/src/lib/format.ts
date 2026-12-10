@@ -60,3 +60,12 @@ export function plural(n: number, one: string, few: string, many: string): strin
   if (d >= 2 && d <= 4 && (dd < 12 || dd > 14)) return few;
   return many;
 }
+
+/** Played time: 51600 → '14 г 20 хв', 2700 → '45 хв', 10800 → '3 г'; minutes floored. */
+export function formatDuration(sec: number): string {
+  const s = Number.isFinite(sec) ? Math.max(0, Math.floor(sec)) : 0;
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (h === 0) return `${m} хв`;
+  return m > 0 ? `${h} г ${m} хв` : `${h} г`;
+}

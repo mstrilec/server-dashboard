@@ -9,11 +9,12 @@ import { api, ApiRequestError } from './lib/api';
 import { ContainersPage } from './pages/containers/ContainersPage';
 import { Login } from './pages/Login';
 import { OverviewPage } from './pages/overview/OverviewPage';
-import { HistoryPage } from './pages/history/HistoryPage';
 
 // xterm doubles the bundle; only the Minecraft and Logs tabs need it.
 const MinecraftPage = lazyPage(() => import('./pages/minecraft/MinecraftPage'), 'MinecraftPage');
 const LogsPage = lazyPage(() => import('./pages/logs/LogsPage'), 'LogsPage');
+// recharts stays out of the main bundle, as on the overview.
+const HistoryPage = lazyPage(() => import('./pages/history/HistoryPage'), 'HistoryPage');
 
 function RequireAuth({ children }: { children: ReactNode }) {
   const location = useLocation();
@@ -75,7 +76,16 @@ export function AppRoutes() {
           }
         />
         <Route path="containers" element={<ContainersPage />} />
-        <Route path="history" element={<HistoryPage />} />
+        <Route
+          path="history"
+          element={
+            <RouteErrorBoundary>
+              <Suspense>
+                <HistoryPage />
+              </Suspense>
+            </RouteErrorBoundary>
+          }
+        />
         <Route
           path="logs/:containerId?"
           element={

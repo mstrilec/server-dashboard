@@ -48,3 +48,23 @@ export function useNow(intervalMs = 1000): number {
   }, [intervalMs]);
   return now;
 }
+
+const pad2 = (n: number) => String(n).padStart(2, '0');
+
+/** 'HH:MM' of the instant in `tz`. */
+export function formatClock(at: number, tz: string): string {
+  const p = zonedParts(at, tz);
+  return `${pad2(p.hour)}:${pad2(p.minute)}`;
+}
+
+/** '2026-12-10' → '10 гру'. */
+export function formatDayShort(key: string): string {
+  const [, m, d] = key.split('-').map(Number) as [number, number, number];
+  return `${d} ${MONTHS[m - 1] ?? ''}`.trim();
+}
+
+/** '10 гру 2026, 17:25' in `tz`. */
+export function formatDateTime(at: number, tz: string): string {
+  const p = zonedParts(at, tz);
+  return `${p.day} ${MONTHS[p.month - 1]} ${p.year}, ${pad2(p.hour)}:${pad2(p.minute)}`;
+}
