@@ -184,6 +184,20 @@ describe('TopContainers', () => {
   });
 });
 
+describe('TopContainers by cpu', () => {
+  it('sorts by cpu, then memory', () => {
+    const list = [
+      container('mem-big', 900, { cpuPercent: 1 }),
+      container('cpu-high', 10, { cpuPercent: 50 }),
+      container('tie-big', 500, { cpuPercent: 1 }),
+      container('idle', 5),
+    ];
+    renderWithProviders(<TopContainers containers={list} error={null} />);
+    const names = screen.getAllByRole('row').map((r) => r.firstElementChild?.textContent);
+    expect(names).toEqual(['cpu-high', 'mem-big', 'tie-big', 'idle']);
+  });
+});
+
 describe('OverviewPage', () => {
   const LIVE: ServerMessage[] = [
     { type: 'metrics', data: METRICS },

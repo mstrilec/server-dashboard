@@ -44,6 +44,11 @@ export const ContainerSeriesSchema = z.object({
 });
 export type ContainerSeries = z.infer<typeof ContainerSeriesSchema>;
 
+/** `pokedrop-prod/web` for compose containers, the bare container name otherwise. */
+export function containerKey(c: Pick<ContainerSummary, 'project' | 'service' | 'name'>): string {
+  return c.project && c.service ? `${c.project}/${c.service}` : c.name;
+}
+
 export const ContainerActionSchema = z.enum(['start', 'stop', 'restart']);
 export type ContainerAction = z.infer<typeof ContainerActionSchema>;
 

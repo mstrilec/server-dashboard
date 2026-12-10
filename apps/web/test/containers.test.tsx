@@ -1,4 +1,4 @@
-import type { ContainerSummary } from '@sd/shared';
+import type { ContainerSeries, ContainerSummary, MetricsSnapshot } from '@sd/shared';
 import { act, renderHook, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
@@ -138,7 +138,7 @@ describe('ContainersPage', () => {
     mockApi();
     setup(page, '/containers');
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual(['alpha', 'pokedrop', 'інші']);
+    expect(headings).toEqual(['хто їсть ресурси', 'alpha', 'pokedrop', 'інші']);
     const pokedrop = screen.getByRole('region', { name: 'pokedrop' });
     expect(pokedrop).toHaveClass('glass-window');
     expect(within(pokedrop).getByText('2 з 3')).toBeInTheDocument();
@@ -188,14 +188,16 @@ describe('ContainersPage', () => {
 
   it('restarts without asking, disables the row meanwhile and says it is under way', async () => {
     let release!: () => void;
-    const fetchMock = vi.fn(
-      () => new Promise<Response>((resolve) => (release = () => resolve(jsonResponse(204)))),
+    const fetchMock = vi.fn((url: RequestInfo | URL) =>
+      String(url) === '/api/containers/history'
+        ? Promise.resolve(jsonResponse(200, []))
+        : new Promise<Response>((resolve) => (release = () => resolve(jsonResponse(204)))),
     );
     vi.stubGlobal('fetch', fetchMock);
     setup(page, '/containers');
     const web = screen.getByText('web').closest('li')!;
     await userEvent.click(within(web).getByRole('button', { name: 'Перезапустити' }));
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).includes('/restart'))).toHaveLength(1);
     expect(within(web).getByRole('button', { name: 'Перезапустити' })).toBeDisabled();
     expect(within(web).getByRole('button', { name: 'Зупинити' })).toBeDisabled();
     const other = screen.getByText('api').closest('li')!;
@@ -229,7 +231,77 @@ describe('ContainersPage', () => {
     expect(screen.queryByText('Завантажую контейнери…')).not.toBeInTheDocument();
     act(() => socket.receive({ type: 'containers', data: LIST }));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(3);
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(4);
+  });
+
+  it('shows — for a missing rx and the live numbers elsewhere', () => {
+    mockApi();
+    setup(
+      page,
+      '/containers',
+      LIST.map((c) => (c.id === 'w1' ? { ...c, cpuPercent: 12.34, rxBps: null, txBps: 2500 } : c)),
+    );
+    const web = screen.getByText('web').closest('li')!;
+    expect(within(web).getByLabelText('cpu')).toHaveTextContent('12.3%');
+    expect(within(web).getByLabelText('↓ rx')).toHaveTextContent('—');
+    expect(within(web).getByLabelText('↑ tx')).toHaveTextContent('2.5 KB/s');
+  });
+
+  it('draws 24 h sparklines from the history series of the container key', async () => {
+    const series: ContainerSeries[] = [
+      {
+        key: 'pokedrop/web',
+        label: 'web',
+        points: [
+          { at: 1, cpu: 1, memBytes: 100, rxBps: null, txBps: null },
+          { at: 2, cpu: null, memBytes: 200, rxBps: null, txBps: null },
+          { at: 3, cpu: 3, memBytes: 300, rxBps: null, txBps: null },
+        ],
+      },
+    ];
+    mockApi((url) => (url === '/api/containers/history' ? jsonResponse(200, series) : undefined));
+    setup(page, '/containers');
+    const web = screen.getByText('web').closest('li')!;
+    expect(await within(web).findByRole('img', { name: 'web: cpu за 24 год' })).toBeInTheDocument();
+    expect(within(web).getByRole('img', { name: "web: пам'ять за 24 год" })).toBeInTheDocument();
+    const api = screen.getByText('api').closest('li')!;
+    expect(within(api).queryByRole('img')).not.toBeInTheDocument();
+  });
+
+  it('«хто їсть ресурси» lists running containers by cpu, biggest first', () => {
+    mockApi();
+    const { socket } = setup(
+      page,
+      '/containers',
+      LIST.map((c) => {
+        if (c.id === 'a1') return { ...c, cpuPercent: 80 };
+        if (c.id === 'd1') return { ...c, cpuPercent: 20 };
+        if (c.id === 'w1') return { ...c, cpuPercent: 5 };
+        return c;
+      }),
+    );
+    act(() =>
+      socket.receive({
+        type: 'metrics',
+        data: { cpu: { percent: 1, model: 'x', cores: 4 } } as MetricsSnapshot,
+      }),
+    );
+    const win = screen.getByRole('region', { name: 'хто їсть ресурси' });
+    const rows = within(win).getAllByRole('listitem');
+    expect(rows.map((r) => r.querySelector('[data-name]')?.textContent)).toEqual([
+      'alpha/api',
+      'pokedrop/db',
+      'pokedrop/web',
+      'zabbix',
+    ]);
+    // 80 % of 4 cores = 20 % of the scale
+    expect(within(rows[0]!).getByRole('meter', { name: 'cpu' })).toHaveAttribute(
+      'aria-valuenow',
+      '20',
+    );
+    expect(within(rows[0]!)).toBeDefined();
+    expect(within(rows[0]!).getByText('80.0%')).toBeInTheDocument();
+    expect(within(rows[3]!).getByText('—')).toBeInTheDocument();
   });
 
   it('says so while loading and when there are none', () => {
