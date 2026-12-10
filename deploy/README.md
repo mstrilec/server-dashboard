@@ -189,89 +189,41 @@ cd ~/server-dashboard && deploy/deploy.sh
   `ENABLE_RCON`/`RCON_PORT`/`RCON_PASSWORD` у `server.properties` **не** потрапляють — RCON
   вмикається вручну (крок 15.3). Ці змінні все одно потрібні: з них образ налаштовує свій
   `rcon-cli` (`docker exec ... rcon-cli list`).
-- **(б) `TYPE=NEOFORGE` на наявній інсталяції — перший старт ОДИН РАЗ запустить інсталятор.**
-  `mc-image-helper install-neoforge` пропускає встановлення, лише якщо в `/data` є його
-  маніфест з тією самою версією MC, NeoForge і URL інсталятора. Сервер ставили вручну,
-  маніфесту немає, тож на першому старті образ завантажить інсталятор NeoForge **21.1.259**
-  (тієї самої версії) і виконає `--installServer` у `/data`: оновить `libraries/` і
-  `run.sh`/`run.bat`, запише маніфест. `mods/`, `world/`, `config/` і `server.properties`
-  інсталятор не чіпає. Наступні старти нічого не встановлюють.
-  Крім того, якщо образ запускає сервер через `run.sh` (у лозі
-  `Using Forge supplied run.sh script...`), він **перезаписує `user_jvm_args.txt`** рядком
-  `$JVM_XX_OPTS -Xms8G -Xmx16G ...`. Тому в `JVM_XX_OPTS` мають бути всі флаги з
-  `user_jvm_args.txt` (без `-Xms/-Xmx`), а сам файл перед стартом копіюється (крок 15.3).
-  Чи погоджуємось на це — вирішує власник (крок «перед 15.4» нижче).
+- **(б) Запуск рівно як у `run.sh` збірки, без інсталятора.** `TYPE=CUSTOM` з
+  `CUSTOM_JAR_EXEC='@user_jvm_args.txt @libraries/net/neoforged/neoforge/21.1.259/unix_args.txt'`.
+  Образ не завантажує й не запускає інсталятор NeoForge, не чіпає `libraries/`, `run.sh` і
+  `user_jvm_args.txt` (з `TYPE=NEOFORGE` він би перевстановив NeoForge і перезаписав
+  `user_jvm_args.txt` на кожному старті). Java отримує
+  `java -Xmx16G -Xms8G @user_jvm_args.txt @libraries/.../unix_args.txt` — ті самі аргументи, що
+  й `./run.sh`; `-Xms8G -Xmx16G` з `user_jvm_args.txt` стоять пізніше і так чи інакше
+  перемагають. Java в образі та сама, що на хості (Temurin 21.0.13.1).
 - **(в) Healthcheck образу ходить на `SERVER_PORT`.** `mc-health` виконує
   `mc-monitor status --host localhost --port ${SERVER_PORT:-25565}`, тож `SERVER_PORT=25588`
   обов'язковий. Типовий healthcheck образу (`start-period=2m`) для модпаку закороткий, тому в
   compose `start_period: 10m`.
 - Інше: `UID/GID=1000` збігаються з `maksym`; образ робить `chown -R` теки, лише якщо її
-  власник не 1000, — тут не зробить нічого. `eula.txt` образ перезапише на `eula=true`.
+  власник не 1000, — тут не зробить нічого. Образ додає в теку `.rcon-cli.env`,
+  `.rcon-cli.yaml`, порожню `plugins/`, а Java — `.cache/` і `.local/`; збірці вони не заважають.
 
-Ще не перевірено (дивитись у лозі на кроці 15.4): чи інсталятор 21.1.259 відпрацює без
-помилок на наявній теці і чим образ запускає сервер — `run.sh` чи shim-jar.
+### Кроки (виконано 2026-12-10)
 
-### Кроки
-
-**15.2** (Claude, на сервері) Старий сервер зупинений, бекап світу:
+**15.2** Старий сервер зупинений (`pgrep -x java` порожньо), повна копія теки:
 
 ```sh
-pgrep -af java                   # порожньо
-ss -tln | grep 25588             # порожньо
-ls ~/minecraft-culture/allthemods/mods | wc -l   # записати кількість модів
-mkdir -p ~/backups && cp -a ~/minecraft-culture/allthemods/world ~/backups/world-pre-docker-20261209
-du -sh ~/minecraft-culture/allthemods/world ~/backups/world-pre-docker-20261209   # однаково (≈11 GB)
-```
-
-**15.3** (Claude) Копії файлів, які образ або інсталятор змінить, і RCON:
-
-```sh
+cp -a ~/minecraft-culture/allthemods ~/backups/allthemods-pre-docker-20261210
+# контрольні суми для звірки після переїзду
 cd ~/minecraft-culture/allthemods
-cp -a server.properties server.properties.pre-docker
-cp -a user_jvm_args.txt user_jvm_args.txt.pre-docker
-cp -a run.sh run.sh.pre-docker
-cp -a libraries libraries.pre-docker
+find libraries -type f -print0 | sort -z | xargs -0 sha256sum > ~/backups/libraries-pre-docker.sha256
+sha256sum run.sh user_jvm_args.txt server.properties startserver.sh > ~/backups/files-pre-docker.sha256
 ```
 
-У `server.properties` змінити лише три рядки: `enable-rcon=true`, `rcon.port=25575`,
-`rcon.password=<RCON_PASSWORD з deploy/.env>`. `diff server.properties.pre-docker
-server.properties` показує рівно ці 3 рядки.
+Копія збігається з оригіналом за розміром (11 486 994 726 байт) і кількістю файлів (39 475).
 
-```sh
-cd ~/server-dashboard/deploy/minecraft
-cp .env.example .env && chmod 600 .env
-# флаги JVM без -Xms/-Xmx, одним рядком — вставити в JVM_XX_OPTS='...'
-# tr -d '\r' — файл міг прийти з Windows; sed прибирає і цілі рядки-коментарі, і "# ..." у кінці рядка
-tr -d '\r' < ~/minecraft-culture/allthemods/user_jvm_args.txt.pre-docker \
-  | sed 's/#.*//' | tr -s ' \t\n' '\n' | grep -vE '^-Xm[sx]' | grep -v '^$' | paste -sd' '
-```
-
-У `.env`: `RCON_PASSWORD` (той самий, що в `deploy/.env`) і `JVM_XX_OPTS` в одинарних лапках.
-Без них compose відмовиться стартувати.
-
-Якщо команда нічого не вивела (у файлі лише `-Xms/-Xmx` і коментарі), постав
-`JVM_XX_OPTS='-Dfile.encoding=UTF-8'`. На Java 21 це й так типове значення, тобто флаг нічого не
-змінює. Порожнім `JVM_XX_OPTS` лишати не можна, і це навмисно: у `compose.yml` стоїть
-`${JVM_XX_OPTS:?}`, а не `${JVM_XX_OPTS:-}`. Образ перезаписує `user_jvm_args.txt`, тож якщо
-забути перенести флаги, вони тихо зникли б. Перевірка `:?` це ловить, а явний нейтральний флаг
-означає «флагів справді немає».
-
-**[власник вирішує] перед 15.4.** Без «так» від власника переїзд зупиняється тут. Що
-станеться, якщо запустити контейнер з `TYPE=NEOFORGE` (див. (б)):
-
-- на першому старті образ завантажить інсталятор NeoForge 21.1.259 (тієї самої версії) і
-  запустить його в теці сервера: він перезапише `libraries/` і `run.sh`;
-- `user_jvm_args.txt` образ перезаписує на **кожному** старті (якщо запускає через `run.sh`) —
-  флагами з `JVM_XX_OPTS` плюс `-Xms8G -Xmx16G`;
-- `mods/`, `world/`, `config/` і `server.properties` не чіпаються (крім 3 рядків RCON з
-  кроку 15.3, які ми міняємо самі);
-- копії `libraries/`, `run.sh`, `user_jvm_args.txt` і світу зроблені на кроках 15.2–15.3,
-  тож усе повертається кроком 15.7.
-
-Якщо власник каже «ні» — контейнер не запускаємо, сервер лишається на `./run.sh`. Розглянута
-альтернатива: `TYPE=CUSTOM` з наявним стартовим скриптом, без інсталятора. Її треба окремо
-перевірити, бо `CUSTOM_SERVER` в образі очікує один jar, а NeoForge стартує через
-`@libraries/.../unix_args.txt`. Рішення записати сюди.
+**15.3** Пробний прогін образу з `SETUP_ONLY=true` на копії теки без світу: образ лише вивів
+команду запуску і не змінив жодного наявного файлу. Потім RCON у `server.properties` — рівно
+три рядки (`enable-rcon=true`, `rcon.port=25575`, `rcon.password=<RCON_PASSWORD з deploy/.env>`),
+копія до змін — `server.properties.pre-docker`. `deploy/minecraft/.env` (600) містить лише
+`RCON_PASSWORD`.
 
 **15.4** Запуск:
 
@@ -280,30 +232,21 @@ cd ~/server-dashboard/deploy/minecraft && docker compose up -d
 docker logs -f minecraft-minecraft-1    # до рядка "Done ("
 ```
 
-Очікувано: один раз — встановлення NeoForge 21.1.259 (див. (б)), без завантаження модів;
-у лозі стільки ж модів, скільки в `logs/latest.log` до переїзду (470);
-`ls mods | wc -l` — як на кроці 15.2; `grep online-mode server.properties` → `false`;
-`diff server.properties.pre-docker server.properties` — ті самі 3 рядки RCON.
-
-Рядки консолі мають починатися з `[` (час і потік, наприклад `[12:34:56] [Server thread/INFO]`),
-а не з `> ` (запрошення JLine; контейнер має `tty: true`):
+Звірка після старту:
 
 ```sh
-docker logs --tail 20 minecraft-minecraft-1 | cut -c1-40
+cd ~/minecraft-culture/allthemods
+sha256sum -c --quiet ~/backups/libraries-pre-docker.sha256 && echo libraries OK
+sha256sum -c ~/backups/files-pre-docker.sha256   # run.sh, user_jvm_args.txt, startserver.sh — OK;
+                                                  # server.properties — FAILED (3 рядки RCON)
+docker exec minecraft-minecraft-1 rcon-cli list
+docker exec minecraft-minecraft-1 rcon-cli "neoforge tps"
 ```
 
-Якщо бачиш `> ` чи сміття з керувальних символів, у консолі панелі буде те саме. Тоді додай
-`-Dterminal.jline=false` у кінець `JVM_XX_OPTS` у `deploy/minecraft/.env` і перестворіть
-контейнер: `docker compose up -d`.
+Результат 2026-12-10: `libraries/` 102/102 OK, `run.sh` і `user_jvm_args.txt` без змін, TPS 20,
+`say` з кирилицею доходить у чат як є, панель бачить контейнер (`status: running`, `rconProblem: null`).
 
-**15.5** (з власником) Вхід у гру на `192.168.0.222:25588` (і друг ззовні, якщо є) — світ і
-база на місці; `docker exec minecraft-minecraft-1 rcon-cli list` відповідає. Звірити формат
-`neoforge tps` з тестом Task 7 (якщо відрізняється — виправити окремим комітом).
-
-Кирилиця через RCON: на вкладці Minecraft у панелі введи `say Перевірка: привіт` і подивись у
-чат гри. Має бути саме `[Server] Перевірка: привіт`, а не `?????` чи кракозябри. Тим самим шляхом
-панель шле `say Сервер зупиняється` перед зупинкою. Якщо текст зіпсований, записати сюди і
-виправити окремим комітом.
+**15.5** (власник) Вхід у гру на `192.168.0.222:25588` (і друг ззовні) — світ і база на місці.
 
 **15.6** [власник, sudo] Оновити правило LAN (файл `docker-lan-egress` з репо server-shell
 скопіювати на сервер у `~/hardening/files/`):
@@ -317,37 +260,24 @@ sudo install -m 755 ~/hardening/files/docker-lan-egress /usr/local/sbin/docker-l
 `docker exec minecraft-minecraft-1 bash -c 'timeout 3 bash -c "</dev/tcp/192.168.0.1/80"'`
 → помилка або тайм-аут; гравці з LAN і Tailscale заходять як раніше.
 
-**15.7 Відкат** (лише за потреби):
-
-1. Зупинити контейнер і повернути файли, які змінили образ та інсталятор:
+**15.7 Відкат** (лише за потреби). Образ файлів збірки не змінює, тож досить зупинити
+контейнер, повернути `server.properties` і запустити як раніше:
 
 ```sh
 cd ~/server-dashboard/deploy/minecraft && docker compose stop
 cd ~/minecraft-culture/allthemods
 cp server.properties.pre-docker server.properties
-cp user_jvm_args.txt.pre-docker user_jvm_args.txt
-cp run.sh.pre-docker run.sh
-mv libraries libraries.docker && cp -a libraries.pre-docker libraries
+./run.sh    # як раніше (tmux/screen)
 ```
 
-2. Лише якщо пошкоджено світ — **до** запуску `./run.sh`, поки сервер стоїть. Пошкоджений світ
-   не видаляти, а відсунути вбік, і повернути копію:
+Якщо пошкоджено світ — **до** запуску `./run.sh`, поки сервер стоїть, відсунути його вбік і
+повернути копію:
 
 ```sh
 cd ~/minecraft-culture/allthemods
 mv world world.damaged-$(date +%Y%m%d-%H%M)
-cp -a ~/backups/world-pre-docker-20261209 world
-du -sh world ~/backups/world-pre-docker-20261209   # однаково
+cp -a ~/backups/allthemods-pre-docker-20261210/world world
 ```
 
-Гра відкриє світ у стані на момент кроку 15.2.
-
-3. Запустити як раніше:
-
-```sh
-cd ~/minecraft-culture/allthemods && ./run.sh    # як раніше (tmux/screen)
-```
-
-**15.8** Видалити `~/backups/world-pre-docker-20261209` — лише коли власник скаже, що все
-гаразд. Тоді ж можна прибрати `libraries.pre-docker` і `libraries.docker` (є, якщо робили
-відкат 15.7).
+**15.8** Видалити `~/backups/allthemods-pre-docker-20261210` (≈11 GB) — лише коли власник скаже,
+що все гаразд.
