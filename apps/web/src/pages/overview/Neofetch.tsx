@@ -1,4 +1,4 @@
-import type { MetricsSnapshot, SystemInfo } from '@sd/shared';
+import type { MetricsSnapshot, SmartReport, SystemInfo } from '@sd/shared';
 import { Window } from '../../components/glass/Window';
 import { formatUptime, plural } from '../../lib/format';
 
@@ -25,10 +25,19 @@ function dockerLine(version: string | null | undefined, count: number | null): s
   return `${v} · ${count} ${plural(count, 'контейнер', 'контейнери', 'контейнерів')}`;
 }
 
+/** Wear and temperature of a fresh report; everything else is «—» (details live in the host window). */
+function nvmeLine(smart: SmartReport | undefined): string {
+  if (!smart?.configured || !smart.readable || smart.stale) return NONE;
+  const parts = [`знос ${smart.wearPercent}%`];
+  if (smart.temperatureC !== null) parts.push(`${smart.temperatureC}°C`);
+  return parts.join(' · ');
+}
+
 function rows(
   info: SystemInfo | undefined,
   m: MetricsSnapshot | undefined,
   containerCount: number | null,
+  smart: SmartReport | undefined,
 ): Array<[string, string]> {
   return [
     ['os', m?.os ?? NONE],
@@ -48,6 +57,7 @@ function rows(
         ? `${Math.round(m.disk.usedBytes / GIB)} / ${Math.round(m.disk.totalBytes / GIB)} GB`
         : NONE,
     ],
+    ['nvme', nvmeLine(smart)],
   ];
 }
 
@@ -56,12 +66,14 @@ export function Neofetch({
   info,
   metrics,
   containerCount,
+  smart,
   index,
   className,
 }: {
   info: SystemInfo | undefined;
   metrics: MetricsSnapshot | undefined;
   containerCount: number | null;
+  smart?: SmartReport | undefined;
   index?: number;
   className?: string;
 }) {
@@ -80,7 +92,7 @@ export function Neofetch({
             ────────────────────
           </p>
           <dl>
-            {rows(info, metrics, containerCount).map(([k, v]) => (
+            {rows(info, metrics, containerCount, smart).map(([k, v]) => (
               <div key={k} className="flex">
                 <dt className="w-[110px] shrink-0 text-ac">{k}</dt>
                 <dd className="min-w-0 break-words">{v}</dd>

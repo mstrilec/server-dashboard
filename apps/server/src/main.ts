@@ -7,6 +7,7 @@ import { loadConfig } from './config.js';
 import { createDocker } from './docker/client.js';
 import { ContainerHistory } from './docker/container-history.js';
 import { ContainerService } from './docker/containers.js';
+import { SmartService } from './disk/smart.js';
 import { createMetricsSource } from './metrics/collector.js';
 import { McService } from './minecraft/service.js';
 import { isPortInUse } from './minecraft/port-check.js';
@@ -70,6 +71,8 @@ const systemInfo = cachedSystemInfo({
   timezone: config.timezone,
 });
 
+const smart = new SmartService(config.smartPath);
+
 const app = await buildApp({
   config,
   metrics: { sampler, history },
@@ -79,9 +82,11 @@ const app = await buildApp({
   minecraft,
   world,
   systemInfo,
+  smart,
 });
 app.addHook('onClose', async () => {
   sampler.stop();
+  smart.stop();
   minecraft.stopPolling();
   world.stopPolling();
   await rcon.close();
@@ -90,6 +95,7 @@ app.addHook('onClose', async () => {
   containerHistory.close();
 });
 sampler.start();
+smart.start();
 containers.watch();
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {

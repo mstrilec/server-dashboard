@@ -1,0 +1,60 @@
+{
+  "json_format_version": [1, 0],
+  "smartctl": {
+    "version": [7, 4],
+    "pre_release": false,
+    "svn_revision": "5530",
+    "platform_info": "x86_64-linux-6.8.0-155-generic",
+    "build_info": "(local build)",
+    "argv": ["smartctl", "--json=c", "-a", "/dev/nvme0"],
+    "exit_status": 0
+  },
+  "local_time": { "time_t": 1781000000, "asctime": "Tue Jun  9 10:13:20 2026" },
+  "device": { "name": "/dev/nvme0", "info_name": "/dev/nvme0", "type": "nvme", "protocol": "NVMe" },
+  "model_name": "KINGSTON OM8SGP4256K2-C00",
+  "serial_number": "FAKE-SERIAL",
+  "firmware_version": "SDW03104",
+  "nvme_pci_vendor": { "id": 9798, "subsystem_id": 9798 },
+  "nvme_ieee_oui_identifier": 3760,
+  "nvme_total_capacity": 256060514304,
+  "nvme_unallocated_capacity": 0,
+  "nvme_controller_id": 1,
+  "nvme_version": { "string": "1.4", "value": 66560 },
+  "nvme_number_of_namespaces": 1,
+  "nvme_namespaces": [
+    {
+      "id": 1,
+      "size": { "blocks": 500118192, "bytes": 256060514304 },
+      "capacity": { "blocks": 500118192, "bytes": 256060514304 },
+      "utilization": { "blocks": 500118192, "bytes": 256060514304 },
+      "formatted_lba_size": 512,
+      "eui64": { "oui": 3760, "ext_id": 1234567890 }
+    }
+  ],
+  "user_capacity": { "blocks": 500118192, "bytes": 256060514304 },
+  "logical_block_size": 512,
+  "smart_support": { "available": true, "enabled": true },
+  "smart_status": { "passed": true, "nvme": { "value": 0 } },
+  "nvme_smart_health_information_log": {
+    "critical_warning": 0,
+    "temperature": 34,
+    "available_spare": 100,
+    "available_spare_threshold": 10,
+    "percentage_used": 3,
+    "data_units_read": 15000000,
+    "data_units_written": 20000000,
+    "host_reads": 120000000,
+    "host_writes": 210000000,
+    "controller_busy_time": 4200,
+    "power_cycles": 310,
+    "power_on_hours": 4120,
+    "unsafe_shutdowns": 12,
+    "media_errors": 0,
+    "num_err_log_entries": 0,
+    "warning_temp_time": 0,
+    "critical_comp_time": 0
+  },
+  "temperature": { "current": 34 },
+  "power_cycle_count": 310,
+  "power_on_time": { "hours": 4120 }
+}

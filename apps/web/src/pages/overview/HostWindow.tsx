@@ -1,9 +1,10 @@
-import type { MetricsSnapshot } from '@sd/shared';
+import type { MetricsSnapshot, SmartReport } from '@sd/shared';
 import type { ReactNode } from 'react';
 import { Bar } from '../../components/glass/Bar';
 import { Sparkline } from '../../components/glass/Sparkline';
 import { Window } from '../../components/glass/Window';
 import { useRecent } from '../../lib/use-recent';
+import { SmartRow } from './SmartRow';
 
 const share = (part: number, whole: number) => (whole > 0 ? part / whole : null);
 const pct = (s: number | null) => (s === null ? '—' : `${Math.round(s * 100)}%`);
@@ -20,10 +21,12 @@ function Metric({ label, value }: { label: string; value: ReactNode }) {
 /** CPU with a one-minute sparkline (one point per snapshot), RAM and root disk. */
 export function HostWindow({
   metrics,
+  smart,
   index,
   className,
 }: {
   metrics: MetricsSnapshot | undefined;
+  smart?: SmartReport | undefined;
   index?: number;
   className?: string;
 }) {
@@ -46,6 +49,7 @@ export function HostWindow({
         <Metric label="disk /" value={pct(disk)} />
         <Bar value={disk ?? 0} label="disk /" />
       </div>
+      {smart && <SmartRow smart={smart} />}
     </Window>
   );
 }

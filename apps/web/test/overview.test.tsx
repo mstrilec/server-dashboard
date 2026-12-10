@@ -3,6 +3,7 @@ import type {
   McState,
   MetricsSnapshot,
   ServerMessage,
+  SmartReport,
   SystemInfo,
 } from '@sd/shared';
 import { act, screen, waitFor, within } from '@testing-library/react';
@@ -27,6 +28,25 @@ const METRICS: MetricsSnapshot = {
   network: { rxBytesPerSec: 3_800_000, txBytesPerSec: 1_234_567 },
   uptimeSec: 5100,
   os: 'Ubuntu 24.04.3 LTS',
+};
+
+const SMART: Extract<SmartReport, { readable: true }> = {
+  configured: true,
+  readable: true,
+  stale: false,
+  checkedAt: 1_781_000_000_000,
+  model: 'KINGSTON OM8SGP4256K2-C00',
+  firmware: 'SDW03104',
+  wearPercent: 3,
+  powerOnHours: 4120,
+  temperatureC: 34,
+  availableSpare: 100,
+  spareThreshold: 10,
+  mediaErrors: 0,
+  criticalWarning: 0,
+  unsafeShutdowns: 12,
+  writtenBytes: 10_240_000_000_000,
+  health: 'good',
 };
 
 const INFO: SystemInfo = {
@@ -107,7 +127,70 @@ describe('Neofetch', () => {
   });
 });
 
+describe('Neofetch nvme line', () => {
+  const nvme = (smart: SmartReport | undefined) => {
+    renderWithProviders(
+      <Neofetch info={INFO} metrics={METRICS} containerCount={8} smart={smart} />,
+    );
+    return rowValue('nvme');
+  };
+
+  it('shows wear and temperature for a fresh report', () => {
+    expect(nvme(SMART)).toHaveTextContent(/^знос 3% · 34°C$/);
+  });
+
+  it('leaves out an unknown temperature', () => {
+    expect(nvme({ ...SMART, temperatureC: null })).toHaveTextContent(/^знос 3%$/);
+  });
+
+  it.each([
+    ['stale', { ...SMART, stale: true }],
+    ['unreadable', { configured: true, readable: false, error: 'звіт не читається' }],
+    ['unconfigured', { configured: false }],
+    ['loading', undefined],
+  ] as Array<[string, SmartReport | undefined]>)('shows «—» when %s', (_n, smart) => {
+    expect(nvme(smart)).toHaveTextContent(/^—$/);
+  });
+});
+
 describe('HostWindow', () => {
+  const row = () => screen.getByText('nvme').parentElement;
+
+  it('shows wear, hours and temperature of the nvme', () => {
+    renderWithProviders(<HostWindow metrics={METRICS} smart={SMART} />);
+    expect(row()).toHaveTextContent('знос 3% · 4 120 год · 34°C');
+  });
+
+  it('colours the dot by health and greys it when stale', () => {
+    const dot = () => row()?.querySelector('span[aria-hidden]') as HTMLElement;
+    const { unmount } = renderWithProviders(
+      <HostWindow metrics={METRICS} smart={{ ...SMART, health: 'warn' }} />,
+    );
+    expect(dot().style.background).toBe('var(--warn)');
+    unmount();
+    renderWithProviders(<HostWindow metrics={METRICS} smart={{ ...SMART, stale: true }} />);
+    expect(dot().style.background).toBe('var(--mut)');
+    expect(row()).toHaveTextContent('звіт застарів, перевір: systemctl status strlts-smart.timer');
+  });
+
+  it('says SMART is not configured and how to set it up', () => {
+    renderWithProviders(<HostWindow metrics={METRICS} smart={{ configured: false }} />);
+    expect(row()).toHaveTextContent(
+      'SMART не налаштовано: sudo bash ~/server-dashboard/deploy/smart/install.sh',
+    );
+  });
+
+  it('says the report is unreadable without hiding the other metrics', () => {
+    renderWithProviders(
+      <HostWindow
+        metrics={METRICS}
+        smart={{ configured: true, readable: false, error: 'звіт не читається' }}
+      />,
+    );
+    expect(row()).toHaveTextContent('звіт не читається');
+    expect(screen.getByText('12%')).toBeInTheDocument();
+  });
+
   it('does not fall over without a temperature sensor', () => {
     renderWithProviders(<HostWindow metrics={{ ...METRICS, temperatureC: null }} />);
     expect(screen.getByText('12%')).toBeInTheDocument();
@@ -212,6 +295,7 @@ describe('OverviewPage', () => {
       if (custom) return custom;
       if (url === '/api/system') return jsonResponse(200, INFO);
       if (url === '/api/metrics/history') return jsonResponse(200, []);
+      if (url === '/api/disk/smart') return jsonResponse(200, SMART);
       return jsonResponse(404, { error: 'not_found', message: 'Немає такого' });
     });
     vi.stubGlobal('fetch', fetchMock);
@@ -230,6 +314,8 @@ describe('OverviewPage', () => {
     renderOverview();
     expect(await screen.findByText('maksym@strlts-server')).toBeInTheDocument();
     expect(rowValue('docker')).toHaveTextContent('29.10.1 · 2 контейнери');
+    expect(await screen.findByText('знос 3% · 4 120 год · 34°C')).toBeInTheDocument();
+    expect(screen.getByText('знос 3% · 34°C')).toBeInTheDocument();
     expect(screen.getByText('↑ 1.2 MB/s')).toBeInTheDocument();
     expect(screen.getByText('↓ 3.8 MB/s')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Запустити' })).toBeInTheDocument();

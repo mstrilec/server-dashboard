@@ -1,5 +1,6 @@
 import type { ContainerSummary, McState, MetricsSnapshot } from '@sd/shared';
 import { lazy, Suspense } from 'react';
+import { useSmart } from '../../lib/smart';
 import { useSystemInfo } from '../../lib/system';
 import { useChannel, useChannelError } from '../../lib/ws';
 import { HostWindow } from './HostWindow';
@@ -26,6 +27,7 @@ const HistoryCharts = lazy(() =>
  */
 export function OverviewPage() {
   const system = useSystemInfo();
+  const smart = useSmart();
   const metrics = useChannel<MetricsSnapshot>('metrics');
   const containers = useChannel<ContainerSummary[]>('containers');
   const mc = useChannel<McState>('minecraft');
@@ -36,6 +38,7 @@ export function OverviewPage() {
       <h1 className="sr-only">Огляд</h1>
       <HostWindow
         metrics={metrics}
+        smart={smart.data}
         index={2}
         className="lg:col-span-5 lg:col-start-8 lg:row-start-1"
       />
@@ -51,6 +54,7 @@ export function OverviewPage() {
         info={system.data}
         metrics={metrics}
         containerCount={containers ? containers.length : null}
+        smart={smart.data}
         index={1}
         className="lg:col-span-7 lg:col-start-1 lg:row-span-2 lg:row-start-1"
       />

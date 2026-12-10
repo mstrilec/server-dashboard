@@ -7,3 +7,4 @@ export * from './world.js';
 export * from './ws.js';
 export * from './time.js';
 export * from './system.js';
+export * from './smart.js';
