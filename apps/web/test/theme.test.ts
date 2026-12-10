@@ -4,7 +4,23 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { THEMES, applyTheme, readStoredTheme } from '../src/lib/theme';
 
 const css = readFileSync(resolve(__dirname, '../src/styles/themes.css'), 'utf8');
-const VARS = ['bg', 'bg2', 's0', 's1', 'line', 'tx', 'sub', 'mut', 'ac', 'ac2', 'ok', 'warn', 'bad', 'info', 'c2'];
+const VARS = [
+  'bg',
+  'bg2',
+  's0',
+  's1',
+  'line',
+  'tx',
+  'sub',
+  'mut',
+  'ac',
+  'ac2',
+  'ok',
+  'warn',
+  'bad',
+  'info',
+  'c2',
+];
 
 function block(id: string): string | null {
   const re = new RegExp(`\\[data-theme=["']${id}["']\\]\\s*\\{([^}]*)\\}`);
@@ -13,7 +29,8 @@ function block(id: string): string | null {
 
 function vars(id: string): Record<string, string> {
   const out: Record<string, string> = {};
-  for (const m of (block(id) ?? '').matchAll(/--([a-z0-9]+)\s*:\s*(#[0-9a-fA-F]{6})/g)) out[m[1]!] = m[2]!;
+  for (const m of (block(id) ?? '').matchAll(/--([a-z0-9]+)\s*:\s*(#[0-9a-fA-F]{6})/g))
+    out[m[1]!] = m[2]!;
   return out;
 }
 
@@ -43,7 +60,14 @@ describe('themes.css', () => {
   });
 
   it('lists themes in the agreed order', () => {
-    expect(THEMES.map((t) => t.id)).toEqual(['catppuccin', 'rosepine', 'tokyo', 'gruvbox', 'nord', 'latte']);
+    expect(THEMES.map((t) => t.id)).toEqual([
+      'catppuccin',
+      'rosepine',
+      'tokyo',
+      'gruvbox',
+      'nord',
+      'latte',
+    ]);
     expect(THEMES.map((t) => t.name)).toEqual([
       'catppuccin',
       'rosé pine',
