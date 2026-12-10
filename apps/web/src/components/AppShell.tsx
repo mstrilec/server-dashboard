@@ -1,8 +1,10 @@
 import type { WorldState } from '@sd/shared';
 import { Boxes, Gamepad2, History, LayoutDashboard, ScrollText } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
+import { useMood } from '../lib/mood';
 import { useMediaQuery } from '../lib/use-media-query';
 import { useChannel } from '../lib/ws';
+import { PixelSprite } from './glass/PixelSprite';
 import { Wallpaper } from './glass/Wallpaper';
 import { Dock } from './shell/Dock';
 import { SideNav } from './shell/SideNav';
@@ -19,7 +21,13 @@ export const TABS: readonly ShellTab[] = [
   { n: 5, to: '/history', label: 'Історія', icon: History },
 ];
 
-export function AppShell({ character, children }: { character?: ReactNode; children: ReactNode }) {
+/** The server's mood as a small character in the phone top bar. */
+function MoodCharacter() {
+  const { mood, caption } = useMood();
+  return <PixelSprite mood={mood} scale={2} label={caption} />;
+}
+
+export function AppShell({ children }: { children: ReactNode }) {
   const world = useChannel<WorldState>('world');
   const desktop = useMediaQuery('(min-width: 1024px)');
   const [paletteOpen, setPaletteOpen] = useState(false);
@@ -31,7 +39,7 @@ export function AppShell({ character, children }: { character?: ReactNode; child
       <TopBar
         tabs={TABS}
         world={<WorldBadge world={world} />}
-        character={character}
+        character={<MoodCharacter />}
         onOpenThemes={() => setPaletteOpen(true)}
       />
       {desktop && <SideNav tabs={TABS} onOpenThemes={() => setPaletteOpen(true)} />}

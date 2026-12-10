@@ -4,6 +4,7 @@ import { useSystemInfo } from '../../lib/system';
 import { useChannel, useChannelError } from '../../lib/ws';
 import { HostWindow } from './HostWindow';
 import { McWidget } from './McWidget';
+import { MoodWindow } from './MoodWindow';
 import { Neofetch } from './Neofetch';
 import { NetworkWindow } from './NetworkWindow';
 import { TopContainers } from './TopContainers';
@@ -39,6 +40,7 @@ export function OverviewPage() {
         className="lg:col-span-5 lg:col-start-8 lg:row-start-1"
       />
       <McWidget mc={mc} index={4} className="lg:col-span-5 lg:col-start-8 lg:row-start-3" />
+      <MoodWindow index={4} className="lg:col-span-5 lg:col-start-8 lg:row-start-4" />
       <TopContainers
         containers={containers ?? NO_CONTAINERS}
         error={dockerError}
