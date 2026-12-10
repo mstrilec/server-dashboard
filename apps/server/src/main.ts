@@ -130,6 +130,7 @@ const app = await buildApp({
 });
 app.addHook('onClose', async () => {
   schedule.stop(); // first: no restart step may run against closing services
+  clearInterval(mcRefresh);
   sampler.stop();
   smart.stop();
   minecraft.stopPolling();
@@ -145,6 +146,10 @@ app.addHook('onClose', async () => {
 sampler.start();
 smart.start();
 containers.watch();
+// McService polls every 5 s only while a dashboard watches; keep its state fresh otherwise
+// (TPS sampler, history's "server running", overview, scheduled restart).
+const mcRefresh = setInterval(() => void minecraft.refresh(), 60_000);
+mcRefresh.unref();
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {

@@ -7,7 +7,7 @@ import {
   type ScheduleSettings,
 } from '@sd/shared';
 import { nextRunAt, RestartScheduler } from '../../src/minecraft/schedule.js';
-import type { Rcon } from '../../src/minecraft/rcon.js';
+import type { Rcon, RconSendOptions } from '../../src/minecraft/rcon.js';
 import { buildLoggedInApp, buildTestApp } from '../helpers.js';
 
 const TZ = 'Europe/Kyiv';
@@ -71,6 +71,7 @@ class FakeMc extends EventEmitter {
   restart = vi.fn(async () => {
     this.set('starting');
   });
+  refresh = vi.fn(async () => this.state());
   state() {
     return { status: this.status };
   }
@@ -81,9 +82,31 @@ class FakeMc extends EventEmitter {
   }
 }
 
+/**
+ * McService with nobody watching the dashboard: no polling, so `state()` (and `state`
+ * events) change only when `refresh()` is called. `status` is the real server.
+ */
+class LazyMc extends FakeMc {
+  cached: McStatus = 'unknown';
+  override refresh = vi.fn(async () => {
+    if (this.cached !== this.status) {
+      this.cached = this.status;
+      this.emit('state', this.state());
+    }
+    return this.state();
+  });
+  override state() {
+    return { status: this.cached };
+  }
+  /** The real server changes; nobody notices until the next refresh. */
+  override set(status: McStatus): void {
+    this.status = status;
+  }
+}
+
 interface Setup {
   mc: FakeMc;
-  send: ReturnType<typeof vi.fn<(cmd: string) => Promise<string>>>;
+  send: ReturnType<typeof vi.fn<(cmd: string, opts?: RconSendOptions) => Promise<string>>>;
   recordRestart: ReturnType<typeof vi.fn<(r: RestartResult) => void>>;
   setSchedule: ReturnType<typeof vi.fn<(s: ScheduleSettings) => void>>;
   logger: { info: ReturnType<typeof vi.fn>; warn: ReturnType<typeof vi.fn> };
@@ -93,10 +116,10 @@ interface Setup {
 let current: RestartScheduler | null = null;
 
 function setup(
-  opts: { settings?: ScheduleSettings; send?: (cmd: string) => Promise<string> } = {},
+  opts: { settings?: ScheduleSettings; send?: (cmd: string) => Promise<string>; mc?: FakeMc } = {},
 ): Setup {
-  const mc = new FakeMc();
-  const send = vi.fn<(cmd: string) => Promise<string>>(
+  const mc = opts.mc ?? new FakeMc();
+  const send = vi.fn<(cmd: string, opts?: RconSendOptions) => Promise<string>>(
     opts.send ?? (async (cmd) => (cmd === SAVE ? SAVED : '')),
   );
   const rcon: Rcon = { send, close: async () => undefined };
@@ -174,6 +197,51 @@ describe('RestartScheduler', () => {
       lastResult: result,
       nextRunAt: T + DAY,
     });
+    expect(s.mc.restart).toHaveBeenCalledTimes(1);
+  });
+
+  it('sends save-all flush with a 60 s RCON timeout', async () => {
+    const s = setup();
+    s.scheduler.start();
+    await advanceTo(T);
+    expect(s.send).toHaveBeenCalledWith(SAVE, { timeoutMs: 60_000 });
+  });
+
+  it.each(['stopped', 'crashed', 'missing'] as const)(
+    'server %s by the owner while saving → cancelled_manual, no restart, no say',
+    async (status) => {
+      const mc = new LazyMc();
+      const s = setup({
+        mc,
+        send: async (cmd) => {
+          if (cmd !== SAVE) return '';
+          mc.set(status);
+          return SAVED;
+        },
+      });
+      s.scheduler.start();
+      await advanceTo(T + 30 * MIN);
+      expect(sent(s)).toEqual([SAY_5, SAY_1, SAY_10, SAVE]);
+      expect(mc.restart).not.toHaveBeenCalled();
+      expect(s.recordRestart).toHaveBeenCalledTimes(1);
+      expect(s.recordRestart).toHaveBeenCalledWith({
+        at: T,
+        outcome: 'cancelled_manual',
+        durationSec: null,
+      });
+    },
+  );
+
+  it('"starting" right after the save (RCON busy) still restarts', async () => {
+    const s = setup({
+      send: async (cmd) => {
+        if (cmd !== SAVE) return '';
+        s.mc.set('starting');
+        return SAVED;
+      },
+    });
+    s.scheduler.start();
+    await advanceTo(T);
     expect(s.mc.restart).toHaveBeenCalledTimes(1);
   });
 
@@ -459,20 +527,35 @@ describe('RestartScheduler', () => {
     expect(s.setSchedule).not.toHaveBeenCalled();
   });
 
-  it('update() during the countdown cancels it as cancelled_manual and replans', async () => {
+  it('a changed time during the countdown cancels it (players told) and replans', async () => {
     const s = setup();
     s.scheduler.start();
     await advanceTo(T - 2 * MIN);
-    const st = s.scheduler.update({ enabled: true, time: '05:00' });
+    const st = s.scheduler.update({ enabled: true, time: '05:30' });
+    expect(sent(s)).toEqual([SAY_5, SAY_CANCEL]);
     expect(s.recordRestart).toHaveBeenCalledWith({
       at: T,
       outcome: 'cancelled_manual',
       durationSec: null,
     });
-    expect(st).toMatchObject({ phase: 'idle', nextRunAt: T + DAY });
-    await advanceTo(T + 30 * MIN);
-    expect(sent(s)).toEqual([SAY_5]);
+    expect(st).toMatchObject({ phase: 'idle', nextRunAt: T + 30 * MIN });
+    await advanceTo(T + 10 * MIN);
+    expect(sent(s)).toEqual([SAY_5, SAY_CANCEL]);
     expect(s.mc.restart).not.toHaveBeenCalled();
+  });
+
+  it('unchanged settings during the countdown do not cancel it', async () => {
+    const s = setup();
+    s.scheduler.start();
+    await advanceTo(T - 2 * MIN);
+    expect(s.scheduler.update({ enabled: true, time: '05:00' })).toMatchObject({
+      phase: 'countdown',
+      nextRunAt: T,
+    });
+    await advanceTo(T);
+    expect(sent(s)).toEqual([SAY_5, SAY_1, SAY_10, SAVE]);
+    expect(s.mc.restart).toHaveBeenCalledTimes(1);
+    expect(s.recordRestart).not.toHaveBeenCalled();
   });
 
   it('update() while waiting does not interrupt the restart; the new time applies next', async () => {
@@ -496,6 +579,55 @@ describe('RestartScheduler', () => {
     expect(s.send).not.toHaveBeenCalled();
     expect(s.mc.restart).not.toHaveBeenCalled();
     expect(s.scheduler.state()).toMatchObject({ phase: 'idle', nextRunAt: T + DAY });
+  });
+});
+
+describe('RestartScheduler: state only fresh after refresh() (nobody watching)', () => {
+  it('a full run succeeds', async () => {
+    const mc = new LazyMc();
+    const s = setup({ mc });
+    s.scheduler.start();
+    await advanceTo(T);
+    expect(sent(s)).toEqual([SAY_5, SAY_1, SAY_10, SAVE]);
+    expect(mc.restart).toHaveBeenCalledTimes(1);
+    expect(s.scheduler.state().phase).toBe('waiting');
+    await advanceTo(T + 178 * SEC);
+    mc.set('running');
+    await advanceTo(T + 180 * SEC);
+    expect(s.recordRestart).toHaveBeenCalledTimes(1);
+    expect(s.recordRestart).toHaveBeenCalledWith({ at: T, outcome: 'ok', durationSec: 180 });
+    expect(mc.listenerCount('state')).toBe(0);
+  });
+
+  it('a stopped server at T−5 still gives skipped_stopped', async () => {
+    const mc = new LazyMc();
+    mc.status = 'stopped'; // cached state is still 'unknown'
+    const s = setup({ mc });
+    s.scheduler.start();
+    await advanceTo(T - 5 * MIN);
+    expect(s.recordRestart).toHaveBeenCalledWith({
+      at: T,
+      outcome: 'skipped_stopped',
+      durationSec: null,
+    });
+    expect(s.send).not.toHaveBeenCalled();
+  });
+
+  it('a stop between countdown steps is seen at the next step', async () => {
+    const mc = new LazyMc();
+    const s = setup({ mc });
+    s.scheduler.start();
+    await advanceTo(T - 3 * MIN);
+    mc.set('stopped'); // no event: nobody polls
+    await advanceTo(T - MIN);
+    expect(s.recordRestart).toHaveBeenCalledWith({
+      at: T,
+      outcome: 'cancelled_manual',
+      durationSec: null,
+    });
+    await advanceTo(T + 30 * MIN);
+    expect(sent(s)).toEqual([SAY_5]);
+    expect(mc.restart).not.toHaveBeenCalled();
   });
 });
 

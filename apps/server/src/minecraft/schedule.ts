@@ -36,6 +36,8 @@ const SAY_CANCELLED = 'Перезапуск скасовано';
 
 /** The server is definitely not up (a transient `unknown` is not one of these). */
 const DOWN: ReadonlySet<McStatus> = new Set(['stopped', 'crashed', 'starting', 'missing']);
+/** Down for good: after the save, these mean the owner (or a crash) took the server down. */
+const STOPPED: ReadonlySet<McStatus> = new Set(['stopped', 'crashed', 'missing']);
 
 /** The nearest moment `time` (HH:MM) in `tz` strictly later than `now + 5 min`. */
 export function nextRunAt(time: string, now: number, tz: string): number {
@@ -58,7 +60,7 @@ export function nextRunAt(time: string, now: number, tz: string): number {
 
 export interface RestartSchedulerDeps {
   store: Pick<HistoryStore, 'getSchedule' | 'setSchedule' | 'recordRestart'>;
-  mc: Pick<McService, 'state' | 'restart' | 'on' | 'off'>;
+  mc: Pick<McService, 'state' | 'refresh' | 'restart' | 'on' | 'off'>;
   rcon: Rcon;
   tz: string;
   now?: () => number;
@@ -112,15 +114,20 @@ export class RestartScheduler {
   }
 
   /**
-   * Validates and saves. A countdown in progress is cancelled; a save/restart in progress
-   * finishes first and the new settings apply from the next run.
+   * Validates and saves. Unchanged settings change nothing. Otherwise a countdown in progress
+   * is cancelled (players are told); a save/restart in progress finishes first and the new
+   * settings apply from the next run.
    */
   update(s: ScheduleSettings): ScheduleState {
     const settings = ScheduleSettingsSchema.parse(s);
+    if (settings.enabled === this.settings.enabled && settings.time === this.settings.time) {
+      return this.state();
+    }
     this.deps.store.setSchedule(settings);
     this.settings = settings;
     if (this.started) {
       if (this.phase === 'countdown' && this.next !== null) {
+        this.say(SAY_CANCELLED);
         this.finish(this.gen, this.next, 'cancelled_manual');
       } else if (this.phase === 'idle') {
         this.plan();
@@ -166,7 +173,7 @@ export class RestartScheduler {
     const { enabled, time } = this.settings;
     this.next = enabled ? nextRunAt(time, this.now(), this.deps.tz) : null;
     const at = this.next;
-    if (at !== null) this.at(at - LEAD_MS, gen, () => this.begin(gen, at));
+    if (at !== null) this.at(at - LEAD_MS, gen, () => void this.begin(gen, at));
   }
 
   /**
@@ -189,9 +196,21 @@ export class RestartScheduler {
     hop();
   }
 
+  /**
+   * McService only polls while someone watches the dashboard, so its cached state can be
+   * stale or still `unknown` at night: every decision asks for a fresh one first. (`refresh()`
+   * never throws and shares a poll already in flight; it emits `state` on a change.)
+   */
+  private async status(): Promise<McStatus> {
+    await this.deps.mc.refresh().catch(() => undefined);
+    return this.deps.mc.state().status;
+  }
+
   /** T−5 min. */
-  private begin(gen: number, t: number): void {
-    if (this.deps.mc.state().status !== 'running') {
+  private async begin(gen: number, t: number): Promise<void> {
+    const status = await this.status();
+    if (!this.live(gen)) return;
+    if (status !== 'running') {
       this.finish(gen, t, 'skipped_stopped');
       return;
     }
@@ -204,24 +223,26 @@ export class RestartScheduler {
     });
     this.say(SAY_5_MIN);
     this.at(t - MIN, gen, () => {
-      if (this.cancelIfDown(gen, t)) return;
-      this.say(SAY_1_MIN);
-      this.at(t - 10 * SEC, gen, () => {
-        if (this.cancelIfDown(gen, t)) return;
-        this.say(SAY_10_SEC);
-        this.at(t, gen, () => {
-          if (this.cancelIfDown(gen, t)) return;
-          void this.save(gen, t);
+      void this.step(gen, t, () => {
+        this.say(SAY_1_MIN);
+        this.at(t - 10 * SEC, gen, () => {
+          void this.step(gen, t, () => {
+            this.say(SAY_10_SEC);
+            this.at(t, gen, () => {
+              void this.step(gen, t, () => void this.save(gen, t));
+            });
+          });
         });
       });
     });
   }
 
-  /** Fallback for a missed `state` event during the countdown. */
-  private cancelIfDown(gen: number, t: number): boolean {
-    if (!DOWN.has(this.deps.mc.state().status)) return false;
-    this.finish(gen, t, 'cancelled_manual');
-    return true;
+  /** A countdown step: runs `fn` unless a fresh state shows the server went down. */
+  private async step(gen: number, t: number, fn: () => void): Promise<void> {
+    const status = await this.status();
+    if (!this.live(gen)) return; // also when the refresh's own `state` event cancelled the run
+    if (DOWN.has(status)) this.finish(gen, t, 'cancelled_manual');
+    else fn();
   }
 
   /** A failed warning never stops the countdown. */
@@ -237,7 +258,11 @@ export class RestartScheduler {
     let out: string | null = null;
     let error: unknown = null;
     try {
-      out = await this.bounded(this.deps.rcon.send('save-all flush'), SAVE_TIMEOUT_MS);
+      // RCON's own timeout counts from queueing; the outer bound is a backstop.
+      out = await this.bounded(
+        this.deps.rcon.send('save-all flush', { timeoutMs: SAVE_TIMEOUT_MS }),
+        SAVE_TIMEOUT_MS,
+      );
     } catch (err) {
       error = err;
     }
@@ -248,13 +273,21 @@ export class RestartScheduler {
       this.finish(gen, t, 'cancelled_save');
       return;
     }
+    // The owner may have stopped the server while it saved: never bring it back.
+    // (`starting` / `unknown` can be RCON busy with the save or a docker hiccup: go on.)
+    const status = await this.status();
+    if (!this.live(gen)) return;
+    if (STOPPED.has(status)) {
+      this.finish(gen, t, 'cancelled_manual');
+      return;
+    }
     await this.restart(gen, t);
   }
 
   /**
    * Success needs a down state seen after T and then `running`, so the pre-restart `running`
-   * cannot count. The listener is attached before `restart()` is called; `state()` is also
-   * polled in case an event is missed. A throwing `restart()` is logged and the wait goes on
+   * cannot count. The listener is attached before `restart()` is called; a fresh state is also
+   * polled every 5 s in case an event is missed. A throwing `restart()` is logged and the wait goes on
    * (the container may still come back); if it never does, the run ends as `failed_timeout`.
    */
   private async restart(gen: number, t: number): Promise<void> {
@@ -277,18 +310,18 @@ export class RestartScheduler {
     }
     if (!this.live(gen)) return;
     this.phase = 'waiting';
-    check(this.deps.mc.state());
-    if (!this.live(gen)) return;
-    const poll = (): void => {
-      check(this.deps.mc.state());
-      if (this.live(gen)) this.timeout(poll, WAIT_POLL_MS);
+    const poll = async (): Promise<void> => {
+      const status = await this.status();
+      if (!this.live(gen)) return;
+      check({ status });
+      if (this.live(gen)) this.timeout(() => void poll(), WAIT_POLL_MS);
     };
-    this.timeout(poll, WAIT_POLL_MS);
     this.timeout(() => {
       if (!this.live(gen)) return;
       this.deps.logger?.warn({ at: t }, 'minecraft did not come back within 15 minutes');
       this.finish(gen, t, 'failed_timeout');
     }, WAIT_TIMEOUT_MS);
+    await poll();
   }
 
   private bounded<T>(p: Promise<T>, ms: number): Promise<T> {
