@@ -29,7 +29,6 @@ function NotCreated() {
         cd ~/server-dashboard/deploy/minecraft && docker compose up -d
       </pre>
       <p className="text-mut">Зупиняй через панель або docker compose stop, а не down.</p>
-      <ScheduleWindow index={6} className="lg:col-span-4 lg:col-start-9 lg:row-start-5" />
     </div>
   );
 }

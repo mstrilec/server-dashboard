@@ -70,16 +70,26 @@ describe('ScheduleWindow', () => {
     expect(await screen.findByText('наступний: вимкнено')).toBeInTheDocument();
   });
 
-  it('saves a complete time once, not per partial value', async () => {
+  it('saves the time on blur only, once', async () => {
     const { puts } = mockSchedule(STATE);
     renderWithProviders(<ScheduleWindow />);
     const input = await screen.findByLabelText('час перезапуску');
-    fireEvent.change(input, { target: { value: '' } });
+    fireEvent.change(input, { target: { value: '00:00' } });
+    fireEvent.change(input, { target: { value: '04:00' } });
     expect(puts).toEqual([]);
-    fireEvent.change(input, { target: { value: '04:30' } });
-    await waitFor(() => expect(puts).toEqual([{ enabled: true, time: '04:30' }]));
+    fireEvent.blur(input);
+    await waitFor(() => expect(puts).toEqual([{ enabled: true, time: '04:00' }]));
     fireEvent.blur(input);
     expect(puts).toHaveLength(1);
+  });
+
+  it('saves the time on Enter', async () => {
+    const { puts } = mockSchedule(STATE);
+    renderWithProviders(<ScheduleWindow />);
+    const input = await screen.findByLabelText('час перезапуску');
+    fireEvent.change(input, { target: { value: '04:30' } });
+    fireEvent.keyDown(input, { key: 'Enter' });
+    await waitFor(() => expect(puts).toEqual([{ enabled: true, time: '04:30' }]));
   });
 
   it('shows the server message under the field on a 400', async () => {
@@ -87,9 +97,9 @@ describe('ScheduleWindow', () => {
       jsonResponse(400, { error: 'bad_request', message: 'Час має бути у форматі ГГ:ХХ' }),
     );
     renderWithProviders(<ScheduleWindow />);
-    fireEvent.change(await screen.findByLabelText('час перезапуску'), {
-      target: { value: '04:30' },
-    });
+    const input = await screen.findByLabelText('час перезапуску');
+    fireEvent.change(input, { target: { value: '04:30' } });
+    fireEvent.blur(input);
     expect(await screen.findByRole('alert')).toHaveTextContent('Час має бути у форматі ГГ:ХХ');
   });
 

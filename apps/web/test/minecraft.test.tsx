@@ -243,6 +243,7 @@ describe('MinecraftPage', () => {
     mockApi();
     renderPage({ ...STARTING, status: 'missing', containerId: null, startedAt: null });
     expect(screen.getByText('Контейнер не створено')).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { name: 'нічний перезапуск' })).toHaveLength(1);
     expect(screen.getByText(/docker compose up -d/)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Запустити' })).not.toBeInTheDocument();
   });

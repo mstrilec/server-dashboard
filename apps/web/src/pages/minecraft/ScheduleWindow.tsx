@@ -81,13 +81,14 @@ export function ScheduleWindow({ index, className }: { index?: number; className
               aria-describedby={save.isError ? 'schedule-error' : undefined}
               value={draft}
               disabled={save.isPending}
-              onChange={(e) => {
-                setDraft(e.target.value);
-                commitTime(e.target.value);
-              }}
+              // Chrome emits valid intermediate values while typing: save on blur / Enter only.
+              onChange={(e) => setDraft(e.target.value)}
               onBlur={() => {
                 if (COMPLETE_TIME.test(draft)) commitTime(draft);
                 else setDraft(state.settings.time);
+              }}
+              onKeyDown={(e) => {
+                if (e.key === 'Enter') commitTime(draft);
               }}
               className="w-32"
             />
