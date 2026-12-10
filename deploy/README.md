@@ -129,6 +129,40 @@ tailscale debug prefs | grep -i operator
 тобто відкрити панель (чи що завгодно) в інтернет. Якщо там стоїть `maksym`, прибери:
 `sudo tailscale set --operator=`.
 
+## SMART
+
+Хостовий таймер `strlts-smart.timer` раз на годину (і через 2 хвилини після завантаження)
+знімає `smartctl --json=c -a /dev/nvme0` у `/var/lib/strlts-smart/nvme0.json`. Панель читає
+цей файл через том `/var/lib/strlts-smart:/smart:ro` (`SMART_PATH=/smart/nvme0.json`).
+Контейнер до диска доступу не має. Файл пишеться атомарно (спершу `.tmp`, потім `mv`).
+
+Встановлення (потрібен sudo; ставить `smartmontools`, вимикає `smartd`, вмикає таймер і
+одразу знімає перший звіт):
+
+```sh
+sudo bash ~/server-dashboard/deploy/smart/install.sh
+```
+
+Перевірка:
+
+```sh
+systemctl status strlts-smart.timer
+ls -l /var/lib/strlts-smart/nvme0.json
+```
+
+Поки скрипт не запускали, каталогу на хості немає: Docker створює його порожнім при першому
+старті панелі, і вікно SMART показує «SMART не налаштовано». Це нормальний стан до
+встановлення.
+
+`smartd` вимкнено навмисно: фонова служба нам не потрібна, знімок робить лише цей таймер.
+
+Відкат (прибирає таймер, юніти й `/var/lib/strlts-smart`; пакет `smartmontools` лишається,
+команду можна запускати повторно):
+
+```sh
+sudo bash ~/server-dashboard/deploy/smart/install.sh --rollback
+```
+
 ## Оновлення
 
 ```sh
