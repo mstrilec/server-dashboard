@@ -20,7 +20,8 @@ function readings(m: MetricsSnapshot | undefined): Reading[] {
   const mem = m?.memory;
   const disk = m?.disk;
   const temp = m?.temperatureC ?? null;
-  const diskShare = disk ? ratio(disk.usedBytes, disk.totalBytes) : null;
+  // Like df: the root reserve is neither used nor available.
+  const diskShare = disk ? ratio(disk.usedBytes, disk.usedBytes + disk.availBytes) : null;
 
   return [
     {

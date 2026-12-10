@@ -104,7 +104,7 @@ const METRICS: MetricsSnapshot = {
   at: Date.now(),
   cpu: { percent: 7.2, model: 'Ryzen', cores: 12 },
   memory: { usedBytes: 2.4 * GB, totalBytes: 31.2 * GB },
-  disk: { usedBytes: 71.3 * GB, totalBytes: 232 * GB },
+  disk: { usedBytes: 71.3 * GB, totalBytes: 232 * GB, availBytes: 149 * GB },
   temperatureC: 35.4,
   network: { rxBytesPerSec: 0, txBytesPerSec: 0 },
   uptimeSec: 5100,
@@ -229,6 +229,13 @@ describe('OverviewPage on desktop', () => {
     expect(screen.getByText('2.4 з 31 GB')).toBeInTheDocument();
     expect(screen.getByText('71 з 232 GB')).toBeInTheDocument();
     expect(screen.getByText('35 °C')).toBeInTheDocument();
+  });
+
+  it('computes the disk share like df: used / (used + available)', async () => {
+    mockApi();
+    await renderOverview(LIVE);
+    // 71.3 / (71.3 + 149) = 32 %, not 71.3 / 232 = 31 %: the root reserve is left out.
+    expect(screen.getByRole('meter', { name: 'Диск' })).toHaveAttribute('aria-valuenow', '32');
   });
 
   it('shows «—» when the temperature sensor is unavailable', async () => {

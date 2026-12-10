@@ -24,7 +24,7 @@ const snapshot = {
   at: 1,
   cpu: { percent: 12.5, model: 'Ryzen', cores: 8 },
   memory: { usedBytes: 1, totalBytes: 2 },
-  disk: { usedBytes: 1, totalBytes: 2 },
+  disk: { usedBytes: 1, totalBytes: 2, availBytes: 1 },
   temperatureC: 45,
   network: { rxBytesPerSec: 1, txBytesPerSec: 2 },
   uptimeSec: 100,

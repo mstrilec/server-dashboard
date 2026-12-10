@@ -8,7 +8,7 @@ function source(cpuFn: () => number): MetricsSource {
   return {
     cpu: async () => ({ percent: cpuFn(), model: 'm', cores: 4 }),
     memory: async () => ({ usedBytes: 1e9, totalBytes: 8e9 }),
-    disk: async () => ({ totalBytes: 10, freeBytes: 5 }),
+    disk: async () => ({ totalBytes: 10, usedBytes: 5, availBytes: 4 }),
     temperature: async () => 30,
     network: async () => ({ rxBytesPerSec: 10, txBytesPerSec: 20 }),
     uptimeSec: () => 1,

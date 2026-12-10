@@ -8,11 +8,32 @@ export interface MetricsSource {
   cpu(): Promise<{ percent: number; model: string; cores: number }>;
   memory(): Promise<{ usedBytes: number; totalBytes: number }>;
   /** Rejects when the host filesystem is not readable. */
-  disk(): Promise<{ totalBytes: number; freeBytes: number }>;
+  disk(): Promise<DiskUsage>;
   temperature(): Promise<number | null>;
   network(): Promise<{ rxBytesPerSec: number; txBytesPerSec: number }>;
   uptimeSec(): number;
   osName(): Promise<string>;
+}
+
+export interface DiskUsage {
+  totalBytes: number;
+  usedBytes: number;
+  /** Free space an unprivileged user can take (excludes the ext4 root reserve). */
+  availBytes: number;
+}
+
+/** Same arithmetic as `df`: blocks reserved for root count as neither used nor available. */
+export function diskFromStatfs(s: {
+  blocks: number;
+  bfree: number;
+  bavail: number;
+  bsize: number;
+}): DiskUsage {
+  return {
+    totalBytes: s.blocks * s.bsize,
+    usedBytes: (s.blocks - s.bfree) * s.bsize,
+    availBytes: s.bavail * s.bsize,
+  };
 }
 
 const VIRTUAL_IFACE = /^(lo|docker|veth|br-|pd-|mc-|tailscale)/;
@@ -44,8 +65,10 @@ export function createMetricsSource(hostRoot: string): MetricsSource {
       return { usedBytes: m.total - m.available, totalBytes: m.total };
     },
     async disk() {
-      const s = await statfs(hostRoot);
-      return { totalBytes: s.blocks * s.bsize, freeBytes: s.bavail * s.bsize };
+      // Only os-release is mounted from the host (not the whole root); a bind-mounted
+      // file reports the filesystem it lives on, i.e. the host root. Missing (dev,
+      // Windows) -> rejects -> disk: null.
+      return diskFromStatfs(await statfs(`${hostRoot}/etc/os-release`));
     },
     async temperature() {
       return finiteOrNull((await si.cpuTemperature()).main);
@@ -87,7 +110,7 @@ export async function collectSnapshot(src: MetricsSource): Promise<MetricsSnapsh
     at: Date.now(),
     cpu,
     memory,
-    disk: disk && { totalBytes: disk.totalBytes, usedBytes: disk.totalBytes - disk.freeBytes },
+    disk,
     temperatureC: finiteOrNull(temperature),
     network,
     uptimeSec: src.uptimeSec(),
