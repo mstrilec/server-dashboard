@@ -1,0 +1,254 @@
+import { createReadStream } from 'node:fs';
+import { open, readdir, stat, type FileHandle } from 'node:fs/promises';
+import { join } from 'node:path';
+import { pipeline } from 'node:stream/promises';
+import { StringDecoder } from 'node:string_decoder';
+import { createGunzip } from 'node:zlib';
+import { parseLogLine } from './parse.js';
+import type { HistoryStore, IngestState } from './store.js';
+
+const ARCHIVE_RE = /^(\d{4}-\d{2}-\d{2})-(\d+)\.log\.gz$/;
+const NEWLINE = 0x0a;
+/** Archives touched this long before the last successful poll are still re-read on rotation. */
+const MTIME_SLACK_MS = 60_000;
+/** A half-written archive is retried this many polls before it is skipped. */
+const MAX_ROTATION_ATTEMPTS = 3;
+
+export interface IngestLogger {
+  debug(obj: object, msg: string): void;
+  info(obj: object, msg: string): void;
+  warn(obj: object, msg: string): void;
+}
+
+export interface LogIngestorDeps {
+  dir: string;
+  store: HistoryStore;
+  tz: string;
+  pollMs?: number;
+  logger?: IngestLogger;
+}
+
+const silent: IngestLogger = { debug() {}, info() {}, warn() {} };
+
+/**
+ * Feeds Minecraft logs into the history store: a one-time backfill of `*.log.gz` archives plus
+ * `latest.log`, then polling of `latest.log` with rotation handling. Files are always fed oldest
+ * to newest and lines in file order (the store's session bookkeeping needs chronological input);
+ * `HistoryStore.insert` drops anything already seen, so re-reading overlaps is safe.
+ */
+export class LogIngestor {
+  private readonly dir: string;
+  private readonly store: HistoryStore;
+  private readonly tz: string;
+  private readonly pollMs: number;
+  private readonly log: IngestLogger;
+  private timer: NodeJS.Timeout | null = null;
+  private stopped = false;
+  private missing = false;
+  private rotationAttempts = 0;
+
+  constructor(deps: LogIngestorDeps) {
+    this.dir = deps.dir;
+    this.store = deps.store;
+    this.tz = deps.tz;
+    this.pollMs = deps.pollMs ?? 5000;
+    this.log = deps.logger ?? silent;
+  }
+
+  async backfill(): Promise<{ files: number; events: number }> {
+    if (this.store.isBackfilled()) return { files: 0, events: 0 };
+    let files = 0;
+    let events = 0;
+    for (const name of await this.archives()) {
+      try {
+        events += await this.readArchive(name);
+        files++;
+      } catch (err) {
+        this.log.warn({ file: name, err }, 'skipping unreadable minecraft log archive');
+      }
+    }
+    const handle = await this.openLatest();
+    if (handle) {
+      try {
+        const st = await handle.stat({ bigint: true });
+        const read = await this.readTail(handle, 0);
+        events += read.events;
+        files++;
+        this.store.setIngest({
+          inode: String(st.ino),
+          offset: read.offset,
+          polledAt: Date.now(),
+        });
+      } finally {
+        await handle.close();
+      }
+    }
+    this.store.markBackfilled();
+    this.log.info({ files, events }, 'minecraft log backfill done');
+    return { files, events };
+  }
+
+  async start(): Promise<void> {
+    await this.backfill();
+    if (this.stopped) return;
+    this.schedule(0);
+  }
+
+  stop(): void {
+    this.stopped = true;
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+  }
+
+  private schedule(delay: number): void {
+    if (this.stopped) return;
+    this.timer = setTimeout(() => {
+      this.poll()
+        .catch((err) => this.log.warn({ err }, 'minecraft log poll failed'))
+        .finally(() => this.schedule(this.pollMs));
+    }, delay);
+    this.timer.unref();
+  }
+
+  /** One polling step; public so tests can drive it without timers. */
+  async poll(): Promise<void> {
+    if (this.stopped) return;
+    const handle = await this.openLatest();
+    if (!handle) return;
+    try {
+      const st = await handle.stat({ bigint: true });
+      const inode = String(st.ino);
+      const size = Number(st.size);
+      const state = this.store.getIngest();
+      let from = 0;
+      if (state) {
+        const rotated = String(state.inode) !== inode || size < state.offset;
+        if (rotated) {
+          if (!(await this.catchUpArchives(state))) return;
+        } else {
+          from = state.offset;
+        }
+      }
+      if (this.stopped) return;
+      const read = await this.readTail(handle, from);
+      this.store.setIngest({ inode, offset: read.offset, polledAt: Date.now() });
+      this.rotationAttempts = 0;
+    } finally {
+      await handle.close();
+    }
+  }
+
+  /** Re-reads archives that may hold lines we never saw; false = retry on the next poll. */
+  private async catchUpArchives(state: IngestState): Promise<boolean> {
+    const names = await this.archives();
+    const newest = names[names.length - 1];
+    const since = state.polledAt ? state.polledAt - MTIME_SLACK_MS : Infinity;
+    const wanted: string[] = [];
+    for (const name of names) {
+      if (name === newest || (await this.mtime(name)) >= since) wanted.push(name);
+    }
+    let failed = false;
+    for (const name of wanted) {
+      if (this.stopped) return false;
+      try {
+        await this.readArchive(name);
+      } catch (err) {
+        failed = true;
+        this.log.warn({ file: name, err }, 'minecraft log archive not readable yet');
+      }
+    }
+    if (failed && ++this.rotationAttempts < MAX_ROTATION_ATTEMPTS) return false;
+    return true;
+  }
+
+  private async mtime(name: string): Promise<number> {
+    try {
+      return (await stat(join(this.dir, name))).mtimeMs;
+    } catch {
+      return 0;
+    }
+  }
+
+  /** Archive names oldest to newest (by date, then rotation number). */
+  private async archives(): Promise<string[]> {
+    let names: string[];
+    try {
+      names = await readdir(this.dir);
+    } catch {
+      return [];
+    }
+    return names
+      .filter((n) => ARCHIVE_RE.test(n))
+      .sort((a, b) => {
+        const [, da, na] = ARCHIVE_RE.exec(a)!;
+        const [, db, nb] = ARCHIVE_RE.exec(b)!;
+        return da! === db! ? Number(na) - Number(nb) : da! < db! ? -1 : 1;
+      });
+  }
+
+  /** Opens latest.log, logging one `debug` per streak of it being absent. */
+  private async openLatest(): Promise<FileHandle | null> {
+    try {
+      const handle = await open(join(this.dir, 'latest.log'), 'r');
+      this.missing = false;
+      return handle;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      if (!this.missing) this.log.debug({ dir: this.dir }, 'minecraft latest.log not found');
+      this.missing = true;
+      return null;
+    }
+  }
+
+  private ingestLine(line: string): boolean {
+    const ev = parseLogLine(line.endsWith('\r') ? line.slice(0, -1) : line, this.tz);
+    return ev !== null && this.store.insert(ev);
+  }
+
+  /** Streams one gzip archive; throws on a truncated or corrupt file. */
+  private async readArchive(name: string): Promise<number> {
+    let events = 0;
+    await pipeline(
+      createReadStream(join(this.dir, name)),
+      createGunzip(),
+      async (source: AsyncIterable<Buffer>) => {
+        const decoder = new StringDecoder('utf8');
+        let rest = '';
+        for await (const chunk of source) {
+          const lines = (rest + decoder.write(chunk)).split('\n');
+          rest = lines.pop()!;
+          for (const l of lines) if (this.ingestLine(l)) events++;
+        }
+        rest += decoder.end();
+        if (rest && this.ingestLine(rest)) events++;
+      },
+    );
+    return events;
+  }
+
+  /**
+   * Reads complete lines of an open latest.log from the byte offset `from`. Offsets are bytes
+   * (chat is UTF-8): only the part up to the last 0x0A is decoded and consumed.
+   */
+  private async readTail(
+    handle: FileHandle,
+    from: number,
+  ): Promise<{ offset: number; events: number }> {
+    const size = Number((await handle.stat()).size);
+    if (size <= from) return { offset: from, events: 0 };
+    const buf = Buffer.alloc(size - from);
+    let got = 0;
+    while (got < buf.length) {
+      const { bytesRead } = await handle.read(buf, got, buf.length - got, from + got);
+      if (bytesRead === 0) break;
+      got += bytesRead;
+    }
+    const end = buf.subarray(0, got).lastIndexOf(NEWLINE);
+    if (end < 0) return { offset: from, events: 0 };
+    let events = 0;
+    for (const l of buf.subarray(0, end).toString('utf8').split('\n')) {
+      if (this.ingestLine(l)) events++;
+    }
+    return { offset: from + end + 1, events };
+  }
+}

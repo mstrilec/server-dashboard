@@ -32,6 +32,13 @@ interface EventRow {
   text: string | null;
 }
 
+/** Where the log tail stands; `polledAt` (epoch ms) is absent in states saved before rotation catch-up existed. */
+export interface IngestState {
+  inode: number | string;
+  offset: number;
+  polledAt?: number;
+}
+
 function escapeLike(s: string): string {
   return s.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
@@ -172,11 +179,11 @@ export class HistoryStore {
     this.insertRow(r.at, 'restart', null, text, null);
   }
 
-  getIngest(): { inode: number; offset: number } | null {
+  getIngest(): IngestState | null {
     return this.getSetting('ingest');
   }
 
-  setIngest(s: { inode: number; offset: number }): void {
+  setIngest(s: IngestState): void {
     this.setSetting('ingest', s);
   }
 

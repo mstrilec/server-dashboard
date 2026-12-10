@@ -8,6 +8,8 @@ import { createDocker } from './docker/client.js';
 import { ContainerHistory } from './docker/container-history.js';
 import { ContainerService } from './docker/containers.js';
 import { SmartService } from './disk/smart.js';
+import { LogIngestor } from './history/ingest.js';
+import { HistoryStore } from './history/store.js';
 import { createMetricsSource } from './metrics/collector.js';
 import { McService } from './minecraft/service.js';
 import { isPortInUse } from './minecraft/port-check.js';
@@ -73,6 +75,22 @@ const systemInfo = cachedSystemInfo({
 
 const smart = new SmartService(config.smartPath);
 
+export const historyStore = new HistoryStore(
+  join(config.dataDir, 'mc-history.db'),
+  config.timezone,
+  () => minecraft.state().status === 'running',
+);
+const ingestor = new LogIngestor({
+  dir: join(config.mcDataDir, 'logs'),
+  store: historyStore,
+  tz: config.mcLogTz,
+  logger: {
+    debug: (obj, msg) => app.log.debug(obj, msg),
+    info: (obj, msg) => app.log.info(obj, msg),
+    warn: (obj, msg) => app.log.warn(obj, msg),
+  },
+});
+
 const app = await buildApp({
   config,
   metrics: { sampler, history },
@@ -91,6 +109,8 @@ app.addHook('onClose', async () => {
   world.stopPolling();
   await rcon.close();
   containers.unwatch();
+  ingestor.stop();
+  historyStore.close();
   history.close();
   containerHistory.close();
 });
@@ -105,3 +125,4 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 }
 
 await app.listen({ port: config.port, host: config.host });
+void ingestor.start().catch((err) => app.log.error({ err }, 'minecraft log ingestion failed'));
