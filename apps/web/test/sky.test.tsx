@@ -64,6 +64,22 @@ describe('Sky', () => {
     expect(parseFloat(body().style.top)).toBeLessThan(parseFloat(dawn.top));
   });
 
+  it.each([
+    [12500, 'moon', (x: number) => x < 0.5],
+    [23500, 'moon', (x: number) => x > 0.5],
+    [22500, 'moon', (x: number) => x > 0.5],
+  ])('daytime %i puts the %s on the correct side', (daytime, kind, ok) => {
+    const { container } = render(<Sky world={world({ daytime, phase: 'sunrise' })} size={100} />);
+    const el = container.querySelector<HTMLElement>(`[data-body="${kind}"]`)!;
+    expect(ok((parseFloat(el.style.left) + 12) / 100)).toBe(true);
+  });
+
+  it('puts the sun at the zenith at 6000', () => {
+    const { container } = render(<Sky world={world({ daytime: 6000 })} size={100} />);
+    const el = container.querySelector<HTMLElement>('[data-body="sun"]')!;
+    expect(parseFloat(el.style.left) + 12).toBeCloseTo(50);
+  });
+
   it('says the server is off', () => {
     const { container } = render(<Sky world={world({ available: false })} />);
     expect(screen.getByText('сервер вимкнено')).toBeInTheDocument();

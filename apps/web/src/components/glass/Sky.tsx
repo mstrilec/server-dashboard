@@ -13,13 +13,14 @@ const SKY: Record<WorldPhase, string> = {
 
 const clamp01 = (n: number) => Math.min(1, Math.max(0, n));
 
-/** 0 = left horizon, 0.5 = zenith, 1 = right horizon. */
-function arcPosition(world: WorldState, moon: boolean): number {
-  const t = world.daytime;
-  if (t === null) return 0.5;
-  if (moon) return clamp01((t - DAY_TICKS) / DAY_TICKS);
-  // Sunrise starts just before tick 0 (23000+): keep the sun on the left horizon.
-  return clamp01((t >= 23000 ? t - 24000 : t) / DAY_TICKS);
+/** Sun for daytime 0..12000, moon for 12000..24000; 0 = left horizon, 0.5 = zenith, 1 = right. */
+function isMoon(world: WorldState): boolean {
+  return world.daytime !== null ? world.daytime >= DAY_TICKS : world.phase === 'night';
+}
+
+function arcPosition(world: WorldState): number {
+  if (world.daytime === null) return 0.5;
+  return clamp01((world.daytime % DAY_TICKS) / DAY_TICKS);
 }
 
 /** A flash every 6–10 s while it thunders; the timer chain dies with the component. */
@@ -75,8 +76,8 @@ export function Sky({ world, size = 112 }: { world: WorldState; size?: number })
     );
   }
 
-  const moon = world.phase === 'night';
-  const t = arcPosition(world, moon);
+  const moon = isMoon(world);
+  const t = arcPosition(world);
   const body = size * 0.24;
   const radius = size * 0.36;
   const left = size / 2 - Math.cos(Math.PI * t) * radius - body / 2;
