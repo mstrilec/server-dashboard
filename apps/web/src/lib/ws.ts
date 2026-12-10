@@ -25,7 +25,7 @@ interface ChannelEntry {
   /** Latest `data` of metrics / containers / minecraft. */
   value: unknown;
   log: string[];
-  /** The server's last error about this channel (unknown container, no log stream). */
+  /** The server's last error about this channel (unknown container, no Docker); cleared by data. */
   error: string | null;
 }
 
@@ -189,6 +189,7 @@ export class SocketClient {
     const channel: Channel = msg.type === 'log' ? `logs:${msg.containerId}` : msg.type;
     const entry = this.channels.get(channel);
     if (!entry) return;
+    entry.error = null; // data again: whatever went wrong has recovered
     if (msg.type === 'log') entry.log = keepLast(entry.log.concat(msg.lines), LOG_REPLAY);
     else entry.value = msg.data;
     entry.listeners.forEach((listener) => listener(msg));

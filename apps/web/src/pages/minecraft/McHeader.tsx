@@ -13,6 +13,7 @@ export type McAction = 'start' | 'stop' | 'restart';
 const MC_PORT = 25588;
 
 const STATUS_TEXT: Record<McState['status'], string> = {
+  unknown: "Немає зв'язку з Docker",
   missing: 'Контейнер не створено',
   stopped: 'Зупинений',
   crashed: 'Впав',
@@ -127,13 +128,13 @@ function Actions({
   }
   if (mc.status !== 'running' && mc.status !== 'starting') return null;
 
-  // Starting: RCON is not up yet, so nothing can be done safely until it is.
-  const disabled = busy || mc.status !== 'running';
+  // Starting: RCON is not up yet, so a restart waits for it. Stop stays available: a
+  // broken RCON or a hung boot would otherwise leave the server stuck in «Запускається…».
   return (
     <>
       <ConfirmDialog
         trigger={
-          <Button className={size} disabled={disabled}>
+          <Button className={size} disabled={busy || mc.status !== 'running'}>
             Перезапустити
           </Button>
         }
@@ -145,7 +146,7 @@ function Actions({
       />
       <ConfirmDialog
         trigger={
-          <Button variant="primary" className={size} disabled={disabled}>
+          <Button variant="primary" className={size} disabled={busy}>
             Зупинити
           </Button>
         }
@@ -158,6 +159,8 @@ function Actions({
     </>
   );
 }
+
+const hasFacts = (mc: McState) => mc.status !== 'missing' && mc.status !== 'unknown';
 
 /** Title, state, start/stop/restart and the facts row; on a phone the buttons go full width. */
 export function McHeader({
@@ -187,7 +190,7 @@ export function McHeader({
         <div className="grid grid-cols-1 gap-2 empty:hidden">
           <Actions mc={mc} pending={pending} onAction={onAction} phone />
         </div>
-        {mc.status !== 'missing' && <Facts mc={mc} />}
+        {hasFacts(mc) && <Facts mc={mc} />}
       </div>
     );
   }
@@ -200,7 +203,7 @@ export function McHeader({
         <span className="flex-1" />
         <Actions mc={mc} pending={pending} onAction={onAction} phone={false} />
       </div>
-      {mc.status !== 'missing' && <Facts mc={mc} />}
+      {hasFacts(mc) && <Facts mc={mc} />}
     </div>
   );
 }

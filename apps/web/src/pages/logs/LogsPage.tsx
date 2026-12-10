@@ -70,6 +70,7 @@ export function LogsPage() {
   const { containerId = null } = useParams();
   const navigate = useNavigate();
   const containers = useChannel<ContainerSummary[]>('containers');
+  const listError = useChannelError('containers');
   const [query, setQuery] = useState('');
   // The lines at the moment of «Пауза», for this container only.
   const [pause, setPause] = useState<{ id: string; lines: string[] } | null>(null);
@@ -97,7 +98,8 @@ export function LogsPage() {
   const select = (id: string) => navigate(`/logs/${encodeURIComponent(id)}`);
 
   let body;
-  if (notFound) body = <Notice alert>Контейнер не знайдено</Notice>;
+  if (listError) body = <Notice alert>{listError}</Notice>;
+  else if (notFound) body = <Notice alert>Контейнер не знайдено</Notice>;
   else if (!activeId) body = <Notice>Обери контейнер, щоб побачити його журнал.</Notice>;
   else if (streamError) body = <Notice alert>{streamError}</Notice>;
   else {

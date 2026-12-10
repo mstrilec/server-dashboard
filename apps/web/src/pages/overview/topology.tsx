@@ -8,11 +8,17 @@ import { useChannel } from '../../lib/ws';
 
 export const TOPOLOGY_KEY = ['topology'] as const;
 
-/**
- * `/api/topology`, refetched whenever a container appears, disappears or
- * changes state on the `containers` channel (memory-only updates are ignored).
- */
+/** `/api/topology`. Kept fresh by `useTopologyRefresh` in the app shell. */
 export function useTopology() {
+  return useQuery({ queryKey: TOPOLOGY_KEY, queryFn: () => api<Topology>('/api/topology') });
+}
+
+/**
+ * Refetches the topology whenever a container appears, disappears or changes state on the
+ * `containers` channel (memory-only updates are ignored). Call it in ONE place (the shell):
+ * a newer change must cancel an in-flight refetch, or a stale answer would stick.
+ */
+export function useTopologyRefresh(): void {
   const queryClient = useQueryClient();
   const containers = useChannel<ContainerSummary[]>('containers');
   const signature = containers
@@ -21,11 +27,8 @@ export function useTopology() {
 
   useEffect(() => {
     if (signature === undefined) return;
-    // The header and the Overview both call this hook: don't cancel each other's refetch.
-    void queryClient.invalidateQueries({ queryKey: TOPOLOGY_KEY }, { cancelRefetch: false });
+    void queryClient.invalidateQueries({ queryKey: TOPOLOGY_KEY });
   }, [signature, queryClient]);
-
-  return useQuery({ queryKey: TOPOLOGY_KEY, queryFn: () => api<Topology>('/api/topology') });
 }
 
 /** 1 контейнер, 3 контейнери, 5 контейнерів. */

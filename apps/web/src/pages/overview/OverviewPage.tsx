@@ -1,9 +1,10 @@
 import type { ContainerSummary, McState, MetricsSnapshot, Topology } from '@sd/shared';
 import { lazy, Suspense, useState } from 'react';
 import { LogoutButton } from '../../components/AppShell';
+import { ErrorNotice } from '../../components/ErrorNotice';
 import { Button } from '../../components/ui/button';
 import { useIsDesktop, useMediaQuery } from '../../lib/use-media-query';
-import { useChannel } from '../../lib/ws';
+import { useChannel, useChannelError } from '../../lib/ws';
 import { Meters } from './Meters';
 import { NodePanel } from './NodePanel';
 import { TopologyGraph } from './TopologyGraph';
@@ -36,6 +37,7 @@ export function OverviewPage() {
   const metrics = useChannel<MetricsSnapshot>('metrics');
   const containers = useChannel<ContainerSummary[]>('containers') ?? NO_CONTAINERS;
   const mc = useChannel<McState>('minecraft');
+  const dockerError = useChannelError('containers');
   const [selectedId, setSelectedId] = useState<string | null>(null);
 
   const data: Topology | undefined = topology.data;
@@ -46,6 +48,7 @@ export function OverviewPage() {
       <div className="flex flex-col gap-5 px-4 pt-1 pb-6">
         <h1 className="sr-only">Огляд</h1>
         <Meters metrics={metrics} layout="rows" />
+        {dockerError && <ErrorNotice>{dockerError}</ErrorNotice>}
         {data ? (
           <TopologyTree
             topology={data}
@@ -56,7 +59,7 @@ export function OverviewPage() {
             mc={mc}
           />
         ) : (
-          <SchemaState topology={topology} />
+          !dockerError && <SchemaState topology={topology} />
         )}
         <Suspense>
           <HistoryCharts memoryTotalBytes={metrics?.memory.totalBytes ?? null} />
@@ -83,6 +86,7 @@ export function OverviewPage() {
       <div className="flex min-w-0 flex-col gap-[22px] px-[26px] py-[22px] lg:overflow-y-auto">
         <h1 className="sr-only">Огляд</h1>
         <Meters metrics={metrics} layout="columns" />
+        {dockerError && <ErrorNotice>{dockerError}</ErrorNotice>}
         {data ? (
           <TopologyGraph
             topology={data}
@@ -91,7 +95,7 @@ export function OverviewPage() {
             onSelect={setSelectedId}
           />
         ) : (
-          <SchemaState topology={topology} />
+          !dockerError && <SchemaState topology={topology} />
         )}
         {!wide && panel && (
           <div className="flex flex-col rounded-xl border border-line bg-raise p-5">{panel}</div>

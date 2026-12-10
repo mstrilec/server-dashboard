@@ -73,6 +73,7 @@ const RUNNING: McState = {
   tps: 18.6,
   memoryBytes: 9.8 * GB,
   memoryLimitBytes: 20 * GB,
+  rconProblem: null,
 };
 
 const STARTING: McState = {
@@ -122,13 +123,54 @@ describe('MinecraftPage', () => {
     expect(screen.queryByText(/не створено/)).not.toBeInTheDocument();
   });
 
-  it('while starting, disables the command field and the actions and says «Запускається…»', () => {
+  it('while starting, disables the command field and restart, says «Запускається…»', () => {
     mockApi();
     renderPage(STARTING);
     expect(screen.getByText('Запускається…')).toBeInTheDocument();
     expect(screen.getByPlaceholderText('введи команду без /')).toBeDisabled();
     expect(screen.getByRole('button', { name: 'Перезапустити' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Зупинити' })).toBeDisabled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+  });
+
+  it('a server stuck in starting can still be stopped, after a confirmation', async () => {
+    const fetchMock = mockApi((url) =>
+      url === '/api/minecraft/stop' ? jsonResponse(204) : undefined,
+    );
+    renderPage(STARTING);
+    const stop = screen.getByRole('button', { name: 'Зупинити' });
+    expect(stop).toBeEnabled();
+    await userEvent.click(stop);
+    expect(posts(fetchMock, '/api/minecraft/stop')).toHaveLength(0);
+    const dialog = await screen.findByRole('dialog');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Зупинити' }));
+    await waitFor(() => expect(posts(fetchMock, '/api/minecraft/stop')).toHaveLength(1));
+  });
+
+  it('explains a rejected RCON password', () => {
+    mockApi();
+    renderPage({ ...STARTING, rconProblem: 'auth' });
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'RCON відхилив пароль. Перевір rcon.password у server.properties і RCON_PASSWORD у deploy/.env та deploy/minecraft/.env',
+    );
+  });
+
+  it('explains a start that takes over 5 minutes', () => {
+    mockApi();
+    renderPage({ ...STARTING, rconProblem: 'slow' });
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      'Сервер стартує вже понад 5 хвилин, а RCON не відповідає. Перевір enable-rcon і rcon.port у server.properties або журнал контейнера',
+    );
+  });
+
+  it('without Docker: says so instead of the create-container hint, no actions', () => {
+    mockApi();
+    renderPage({ ...STARTING, status: 'unknown', containerId: null, startedAt: null });
+    expect(screen.getByText("Немає зв'язку з Docker")).toBeInTheDocument();
+    expect(screen.getByRole('alert')).toHaveTextContent(
+      "Немає зв'язку з Docker (socket-proxy). Перевір: docker compose -f deploy/compose.yml ps",
+    );
+    expect(screen.queryByText(/docker compose up -d/)).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Запустити|Зупинити/ })).not.toBeInTheDocument();
   });
 
   it('shows status, uptime and facts of a running server', () => {

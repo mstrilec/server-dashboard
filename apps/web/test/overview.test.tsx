@@ -121,6 +121,7 @@ const MC_STOPPED: McState = {
   tps: null,
   memoryBytes: null,
   memoryLimitBytes: null,
+  rconProblem: null,
 };
 
 type Handler = (url: string, init: RequestInit | undefined) => Response | undefined;
@@ -292,20 +293,37 @@ describe('OverviewPage on desktop', () => {
     expect(await screen.findByText('Контейнер не знайдено')).toBeInTheDocument();
   });
 
-  it('refetches the topology when the containers change', async () => {
-    const fetchMock = mockApi();
-    const { socket } = await renderOverview(LIVE);
-    await waitFor(() => expect(calls(fetchMock, '/api/topology').length).toBeGreaterThan(0));
-    const before = calls(fetchMock, '/api/topology').length;
-
-    act(() =>
-      socket.receive({
-        type: 'containers',
-        data: CONTAINERS.map((c) => (c.id === 'p5' ? { ...c, state: 'running' } : c)),
-      }),
+  it('says Docker is unreachable instead of a broken schema', async () => {
+    const message =
+      "Немає зв'язку з Docker (socket-proxy). Перевір: docker compose -f deploy/compose.yml ps";
+    mockApi((url) =>
+      url === '/api/topology'
+        ? jsonResponse(503, { error: 'docker_unavailable', message })
+        : undefined,
     );
+    const { client, sockets } = fakeSocketClient();
+    renderWithProviders(<OverviewPage />, { socket: client });
+    act(() => sockets[0]!.open());
+    act(() => sockets[0]!.receive({ type: 'error', message, channel: 'containers' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent(message);
+    expect(screen.queryByText(/Схему не вдалося завантажити/)).not.toBeInTheDocument();
+  });
 
-    await waitFor(() => expect(calls(fetchMock, '/api/topology').length).toBe(before + 1));
+  it('the Minecraft node says Docker is unreachable, not that the container is missing', async () => {
+    mockApi();
+    await renderOverview([
+      ...LIVE,
+      { type: 'minecraft', data: { ...MC_STOPPED, status: 'unknown', containerId: null } },
+    ]);
+    await userEvent.click(screen.getByRole('button', { name: /^Minecraft/ }));
+    const panel = screen.getByRole('region', { name: 'Minecraft' });
+    expect(within(panel).getByRole('alert')).toHaveTextContent(
+      "Немає зв'язку з Docker (socket-proxy). Перевір: docker compose -f deploy/compose.yml ps",
+    );
+    expect(within(panel).queryByText('Контейнер не знайдено')).not.toBeInTheDocument();
+    expect(
+      within(panel).queryByRole('button', { name: /Запустити|Зупинити/ }),
+    ).not.toBeInTheDocument();
   });
 
   it('says history is coming when there are no points yet', async () => {

@@ -1,6 +1,7 @@
-import type { McState } from '@sd/shared';
+import { DOCKER_UNAVAILABLE_MESSAGE, type McState } from '@sd/shared';
 import { useState } from 'react';
 import { Console } from '../../components/Console';
+import { ErrorNotice } from '../../components/ErrorNotice';
 import { useToast } from '../../components/Toast';
 import { api } from '../../lib/api';
 import { useIsDesktop, useMediaQuery } from '../../lib/use-media-query';
@@ -35,6 +36,11 @@ function NotCreated() {
   );
 }
 
+const RCON_HINT: Record<NonNullable<McState['rconProblem']>, string> = {
+  auth: 'RCON відхилив пароль. Перевір rcon.password у server.properties і RCON_PASSWORD у deploy/.env та deploy/minecraft/.env',
+  slow: 'Сервер стартує вже понад 5 хвилин, а RCON не відповідає. Перевір enable-rcon і rcon.port у server.properties або журнал контейнера',
+};
+
 export function MinecraftPage() {
   const desktop = useIsDesktop();
   const wide = useMediaQuery('(min-width: 1024px)');
@@ -64,10 +70,13 @@ export function MinecraftPage() {
 
   const consoleArea = !mc ? (
     <p className="py-2 text-[13px] text-mute">Чекаю на стан сервера…</p>
+  ) : mc.status === 'unknown' ? (
+    <ErrorNotice>{DOCKER_UNAVAILABLE_MESSAGE}</ErrorNotice>
   ) : mc.status === 'missing' ? (
     <NotCreated />
   ) : (
     <>
+      {mc.rconProblem && <ErrorNotice>{RCON_HINT[mc.rconProblem]}</ErrorNotice>}
       <Console
         lines={lines}
         className={wide ? 'flex-1' : desktop ? 'h-[420px]' : 'h-[min(380px,52dvh)]'}

@@ -1,8 +1,14 @@
-import type { ContainerSummary, McState, TopologyNode } from '@sd/shared';
+import {
+  DOCKER_UNAVAILABLE_MESSAGE,
+  type ContainerSummary,
+  type McState,
+  type TopologyNode,
+} from '@sd/shared';
 import { useMutation } from '@tanstack/react-query';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { ErrorNotice } from '../../components/ErrorNotice';
 import { StatusSquare, type StatusTone } from '../../components/StatusSquare';
 import { useToast } from '../../components/Toast';
 import { Button } from '../../components/ui/button';
@@ -184,6 +190,7 @@ export function StartMinecraftButton({ size = 'sm' }: { size?: 'sm' | 'md' }) {
 }
 
 const MC_STATUS: Record<McState['status'], string> = {
+  unknown: "Немає зв'язку з Docker",
   missing: 'Контейнер не знайдено',
   stopped: 'Зупинений',
   crashed: 'Впав',
@@ -199,6 +206,7 @@ function mcUptime(mc: McState): string | null {
 function MinecraftPanel({ mc }: { mc: McState | undefined }) {
   const toast = useToast();
   if (!mc) return <p className="text-mute">Чекаю на стан сервера…</p>;
+  if (mc.status === 'unknown') return <ErrorNotice>{DOCKER_UNAVAILABLE_MESSAGE}</ErrorNotice>;
 
   const uptime = mcUptime(mc);
   const facts: Array<[string, string]> = [];

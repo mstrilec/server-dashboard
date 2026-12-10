@@ -2,12 +2,13 @@ import type { ContainerAction, ContainerSummary } from '@sd/shared';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { ErrorNotice } from '../../components/ErrorNotice';
 import { StatusSquare } from '../../components/StatusSquare';
 import { useToast } from '../../components/Toast';
 import { Button } from '../../components/ui/button';
 import { api } from '../../lib/api';
 import { formatBytes } from '../../lib/format';
-import { useChannel } from '../../lib/ws';
+import { useChannel, useChannelError } from '../../lib/ws';
 import { containerTone } from '../overview/NodePanel';
 import { groupContainers, label, STANDALONE, type ContainerGroup } from './groups';
 
@@ -112,12 +113,14 @@ function Group({ group }: { group: ContainerGroup }) {
 
 export function ContainersPage() {
   const containers = useChannel<ContainerSummary[]>('containers');
+  const error = useChannelError('containers');
 
   return (
     <div className="flex flex-col gap-4 px-4 pt-1 pb-6 md:gap-[18px] md:px-[26px] md:py-5">
       <h1 className="font-display text-[22px] leading-tight font-bold">Контейнери</h1>
+      {error && <ErrorNotice>{error}</ErrorNotice>}
       {!containers ? (
-        <p className="text-[13px] text-mute">Завантажую контейнери…</p>
+        !error && <p className="text-[13px] text-mute">Завантажую контейнери…</p>
       ) : containers.length === 0 ? (
         <p className="text-mute">Контейнерів немає. Запусти проєкт через docker compose.</p>
       ) : (

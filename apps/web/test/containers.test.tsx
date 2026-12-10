@@ -112,6 +112,13 @@ function setup(ui: ReactNode, route: string, list: ContainerSummary[] | null = L
   return { socket };
 }
 
+const DOCKER_DOWN = {
+  type: 'error',
+  message:
+    "Немає зв'язку з Docker (socket-proxy). Перевір: docker compose -f deploy/compose.yml ps",
+  channel: 'containers',
+} as const;
+
 describe('groupContainers', () => {
   it('orders projects alphabetically, standalone last, rows by name', () => {
     const groups = groupContainers(LIST);
@@ -207,6 +214,17 @@ describe('ContainersPage', () => {
     expect(within(web).getByRole('link', { name: 'Логи' })).toHaveAttribute('href', '/logs/w1');
   });
 
+  it('says Docker is unreachable instead of loading forever, and recovers', () => {
+    mockApi();
+    const { socket } = setup(page, '/containers', null);
+    act(() => socket.receive(DOCKER_DOWN));
+    expect(screen.getByRole('alert')).toHaveTextContent(DOCKER_DOWN.message);
+    expect(screen.queryByText('Завантажую контейнери…')).not.toBeInTheDocument();
+    act(() => socket.receive({ type: 'containers', data: LIST }));
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(3);
+  });
+
   it('says so while loading and when there are none', () => {
     mockApi();
     const { socket } = setup(page, '/containers', null);
@@ -276,6 +294,13 @@ describe('LogsPage', () => {
     mockApi();
     setup(logsRoutes, '/logs/w1', null);
     expect(screen.queryByText('Контейнер не знайдено')).not.toBeInTheDocument();
+  });
+
+  it('says Docker is unreachable when the container list cannot be loaded', () => {
+    mockApi();
+    const { socket } = setup(logsRoutes, '/logs/w1', null);
+    act(() => socket.receive(DOCKER_DOWN));
+    expect(screen.getByRole('alert')).toHaveTextContent(DOCKER_DOWN.message);
   });
 
   it('shows the server’s error for a log channel', () => {
@@ -410,6 +435,21 @@ describe('useChannelError', () => {
     expect(result.current).toBe('Контейнер не знайдено');
     act(() => sockets[0]!.drop());
     expect(client.peekError('logs:x')).toBe('Контейнер не знайдено');
+    client.close();
+  });
+
+  it('clears the error once data arrives on the channel', () => {
+    const { client, sockets } = fakeSocketClient();
+    const { result } = renderHook(() => useChannelError('containers'), {
+      wrapper: ({ children }) => (
+        <SocketContext.Provider value={client}>{children}</SocketContext.Provider>
+      ),
+    });
+    act(() => sockets[0]!.open());
+    act(() => sockets[0]!.receive(DOCKER_DOWN));
+    expect(result.current).toBe(DOCKER_DOWN.message);
+    act(() => sockets[0]!.receive({ type: 'containers', data: [] }));
+    expect(result.current).toBeNull();
     client.close();
   });
 
