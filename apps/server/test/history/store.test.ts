@@ -207,6 +207,22 @@ describe('HistoryStore', () => {
     ]);
   });
 
+  it('player() open session: end null while running, last event (≤ now) once stopped', () => {
+    make();
+    store.insert({ kind: 'join', at: T0, player: 'Alex' });
+    store.insert({ kind: 'chat', at: T0 + 30 * MIN, player: 'Alex', text: 'hi' });
+    expect(store.player('Alex', T0 + 2 * HOUR)!.sessions[0]).toEqual({ start: T0, end: null });
+
+    running = false;
+    const d = store.player('Alex', T0 + 2 * HOUR)!;
+    expect(d.sessions[0]).toEqual({ start: T0, end: T0 + 30 * MIN });
+    expect(d.totalSeconds).toBe(1800);
+    expect(store.player('Alex', T0 + 10 * MIN)!.sessions[0]).toEqual({
+      start: T0,
+      end: T0 + 10 * MIN,
+    });
+  });
+
   it('player() keeps only the last 50 sessions', () => {
     make();
     for (let i = 0; i < 60; i++) {

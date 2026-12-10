@@ -353,12 +353,17 @@ export class HistoryStore {
          WHERE kind = 'advancement' AND player = ? ORDER BY at, id`,
       )
       .all(nick) as PlayerDetail['advancements'];
+    // «у грі» (end null) only while the server runs; once stopped, the same end as the totals.
+    const running = this.serverRunning();
     return {
       player: nick,
       firstSeen: bounds.first,
       lastSeen,
       totalSeconds,
-      sessions: all.slice(0, 50).map((s) => ({ start: s.start, end: s.end })),
+      sessions: all.slice(0, 50).map((s) => ({
+        start: s.start,
+        end: s.end ?? (running ? null : Math.min(this.effectiveEnd(s, now), now)),
+      })),
       advancements,
     };
   }

@@ -402,6 +402,42 @@ describe('HistoryPage', () => {
     expect(screen.queryByRole('button', { name: /день: 10 гру/ })).not.toBeInTheDocument();
   });
 
+  it('stacks the two columns independently from 1024 px, in phone order below', async () => {
+    mockApi({
+      '/api/system': INFO,
+      '/api/history/players': [],
+      '/api/history/activity': [],
+      '/api/history/tps': [],
+      '/api/history/events': [],
+      '/api/history/chat': [],
+    });
+    renderWithProviders(<HistoryPage />);
+    const region = (name: string) => screen.getByRole('region', { name });
+    await screen.findByRole('region', { name: 'чат' });
+
+    const main = region('активність').parentElement!;
+    const side = region('хто скільки грав').parentElement!;
+    expect(main).not.toBe(side);
+    expect(main).toHaveClass('contents', 'lg:col-span-8', 'lg:flex-col');
+    expect(side).toHaveClass('contents', 'lg:col-span-4', 'lg:flex-col');
+    expect([...main.children]).toEqual([
+      region('активність'),
+      region('tps за добу'),
+      region('події'),
+    ]);
+    expect([...side.children]).toEqual([region('хто скільки грав'), region('чат')]);
+
+    // Below lg the wrappers are `contents`: `order` gives activity, hours, TPS, feed, chat.
+    const order = (name: string) => /max-lg:order-(\d)/.exec(region(name).className)?.[1];
+    expect(['активність', 'хто скільки грав', 'tps за добу', 'події', 'чат'].map(order)).toEqual([
+      '1',
+      '2',
+      '3',
+      '4',
+      '5',
+    ]);
+  });
+
   it('opens the player card from the hours list', async () => {
     mockApi({
       '/api/system': INFO,
