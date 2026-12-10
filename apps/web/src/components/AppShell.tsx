@@ -1,11 +1,14 @@
+import type { WorldState } from '@sd/shared';
 import { Boxes, Gamepad2, History, LayoutDashboard, ScrollText } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useMediaQuery } from '../lib/use-media-query';
+import { useChannel } from '../lib/ws';
 import { Wallpaper } from './glass/Wallpaper';
 import { Dock } from './shell/Dock';
 import { SideNav } from './shell/SideNav';
 import { ThemePalette, useThemePaletteHotkeys } from './shell/ThemePalette';
 import { TopBar } from './shell/TopBar';
+import { WorldBadge } from './shell/WorldBadge';
 import type { ShellTab } from './shell/types';
 
 export const TABS: readonly ShellTab[] = [
@@ -16,15 +19,8 @@ export const TABS: readonly ShellTab[] = [
   { n: 5, to: '/history', label: 'Історія', icon: History },
 ];
 
-export function AppShell({
-  world,
-  character,
-  children,
-}: {
-  world?: ReactNode;
-  character?: ReactNode;
-  children: ReactNode;
-}) {
+export function AppShell({ character, children }: { character?: ReactNode; children: ReactNode }) {
+  const world = useChannel<WorldState>('world');
   const desktop = useMediaQuery('(min-width: 1024px)');
   const [paletteOpen, setPaletteOpen] = useState(false);
   useThemePaletteHotkeys(setPaletteOpen);
@@ -34,7 +30,7 @@ export function AppShell({
       <Wallpaper />
       <TopBar
         tabs={TABS}
-        world={world}
+        world={<WorldBadge world={world} />}
         character={character}
         onOpenThemes={() => setPaletteOpen(true)}
       />

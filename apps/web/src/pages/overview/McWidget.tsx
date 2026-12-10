@@ -1,9 +1,11 @@
-import type { McState } from '@sd/shared';
+import type { McState, WorldState } from '@sd/shared';
 import { Link } from 'react-router';
+import { Sky } from '../../components/glass/Sky';
 import { StatusDot } from '../../components/glass/StatusDot';
 import { Window } from '../../components/glass/Window';
 import { formatUptime } from '../../lib/format';
 import { useNow } from '../../lib/time';
+import { useChannel } from '../../lib/ws';
 import { avatarTone } from '../minecraft/avatar';
 import { McActions } from '../minecraft/McActions';
 import { useMcAction } from '../minecraft/useMcAction';
@@ -73,6 +75,7 @@ export function McWidget({
   className?: string;
 }) {
   const { pending, act } = useMcAction();
+  const world = useChannel<WorldState>('world');
   const running = mc?.status === 'running';
   return (
     <Window
@@ -85,19 +88,22 @@ export function McWidget({
       className={className}
     >
       {mc && (
-        <div className="flex flex-col">
-          <StatusLine mc={mc} />
-          {running && (
-            <>
-              <p className="mt-1 text-[12px] text-mut tabular-nums">
-                TPS {mc.tps === null ? '—' : mc.tps.toFixed(1)}
-              </p>
-              <Players mc={mc} />
-            </>
-          )}
-          <div className="mt-3 flex gap-2 empty:hidden">
-            <McActions mc={mc} pending={pending} onAction={act} size="sm" />
+        <div className="flex items-start justify-between gap-3">
+          <div className="flex min-w-0 flex-col">
+            <StatusLine mc={mc} />
+            {running && (
+              <>
+                <p className="mt-1 text-[12px] text-mut tabular-nums">
+                  TPS {mc.tps === null ? '—' : mc.tps.toFixed(1)}
+                </p>
+                <Players mc={mc} />
+              </>
+            )}
+            <div className="mt-3 flex gap-2 empty:hidden">
+              <McActions mc={mc} pending={pending} onAction={act} size="sm" />
+            </div>
           </div>
+          {world && <Sky world={world} />}
         </div>
       )}
     </Window>

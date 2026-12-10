@@ -1,9 +1,11 @@
-import { DOCKER_UNAVAILABLE_MESSAGE, type McState } from '@sd/shared';
+import { DOCKER_UNAVAILABLE_MESSAGE, type McState, type WorldState } from '@sd/shared';
 import { useState } from 'react';
 import { Console } from '../../components/Console';
 import { ErrorNotice } from '../../components/ErrorNotice';
+import { Sky } from '../../components/glass/Sky';
 import { Window } from '../../components/glass/Window';
 import { cn } from '../../lib/cn';
+import { worldLabel } from '../../lib/world';
 import { useIsDesktop, useMediaQuery } from '../../lib/use-media-query';
 import { useChannel, useLogLines } from '../../lib/ws';
 import { CommandInput } from './CommandInput';
@@ -38,14 +40,16 @@ const RCON_HINT: Record<NonNullable<McState['rconProblem']>, string> = {
 /**
  * From 1024 px a 12-column grid:
  *   row 1     state (1–8)           | players (9–12, rows 1–2)
- *   rows 2–3  console (1–8)         | teleport (9–12, row 3)
- * The world and restart-schedule windows (later tasks) take the next rows of the right column.
- * Narrower, one column in DOM order: state, players, console, teleport.
+ *   rows 2–4  console (1–8)         | world (9–12, row 3), teleport (row 4)
+ * The world window sits in the right column under players; the restart-schedule window
+ * (a later task) takes the next row.
+ * Narrower, one column in DOM order: state, players, world, console, teleport.
  */
 export function MinecraftPage() {
   const desktop = useIsDesktop();
   const wide = useMediaQuery('(min-width: 1024px)');
   const mc = useChannel<McState>('minecraft');
+  const world = useChannel<WorldState>('world');
   const lines = useLogLines(mc?.containerId ?? null, LOG_LINES);
   const { pending, act } = useMcAction();
   const [tpWho, setTpWho] = useState('');
@@ -92,7 +96,15 @@ export function MinecraftPage() {
         index={2}
         className="lg:col-span-4 lg:col-start-9 lg:row-span-2 lg:row-start-1"
       />
-      <Window title="консоль" index={3} className="lg:col-span-8 lg:row-span-2 lg:row-start-2">
+      {world && (
+        <Window title="світ" index={3} className="lg:col-span-4 lg:col-start-9 lg:row-start-3">
+          <div className="flex items-center gap-3">
+            <Sky world={world} />
+            <p className="text-[13px] text-sub">{worldLabel(world)}</p>
+          </div>
+        </Window>
+      )}
+      <Window title="консоль" index={4} className="lg:col-span-8 lg:row-span-3 lg:row-start-2">
         <div className="flex flex-col gap-3">{consoleArea}</div>
       </Window>
       <TeleportForm
@@ -101,8 +113,8 @@ export function MinecraftPage() {
         onWhoChange={setTpWho}
         focusRequest={focusRequest}
         disabled={!running}
-        index={4}
-        className="lg:col-span-4 lg:col-start-9 lg:row-start-3"
+        index={5}
+        className="lg:col-span-4 lg:col-start-9 lg:row-start-4"
       />
     </div>
   );

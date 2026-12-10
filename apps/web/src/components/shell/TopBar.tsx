@@ -1,5 +1,5 @@
 import type { MetricsSnapshot } from '@sd/shared';
-import { Globe, LogOut, Palette } from 'lucide-react';
+import { LogOut, Palette } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, NavLink } from 'react-router';
 import { cn } from '../../lib/cn';
@@ -30,7 +30,7 @@ function Stats() {
   );
 }
 
-/** `world` and `character` are filled by later tasks (world indicator, mood sprite). */
+/** `world` is the world indicator; `character` is filled by a later task (mood sprite). */
 export function TopBar({
   tabs,
   world,
@@ -84,7 +84,7 @@ export function TopBar({
         <>
           <div className="flex flex-1 justify-center">{clock}</div>
           {character}
-          {world ?? <Globe aria-hidden className="size-4 text-mut" />}
+          {world}
         </>
       )}
       {!sideNav && (
