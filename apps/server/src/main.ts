@@ -13,6 +13,7 @@ import { HistoryStore } from './history/store.js';
 import { createMetricsSource } from './metrics/collector.js';
 import { McService } from './minecraft/service.js';
 import { isPortInUse } from './minecraft/port-check.js';
+import { TpsSampler } from './minecraft/tps.js';
 import { WorldService } from './minecraft/world.js';
 import { createRcon } from './minecraft/rcon.js';
 import { MetricsHistory } from './metrics/history.js';
@@ -91,6 +92,16 @@ const ingestor = new LogIngestor({
   },
 });
 
+const tpsSampler = new TpsSampler({
+  rcon,
+  mcStatus: () => minecraft.state().status,
+  store: historyStore,
+  logger: {
+    debug: (obj, msg) => app.log.debug(obj, msg),
+    warn: (obj, msg) => app.log.warn(obj as object, msg),
+  },
+});
+
 const app = await buildApp({
   config,
   metrics: { sampler, history },
@@ -110,6 +121,7 @@ app.addHook('onClose', async () => {
   await rcon.close();
   containers.unwatch();
   ingestor.stop();
+  tpsSampler.stop();
   historyStore.close();
   history.close();
   containerHistory.close();
@@ -125,4 +137,5 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 }
 
 await app.listen({ port: config.port, host: config.host });
+tpsSampler.start();
 void ingestor.start().catch((err) => app.log.error({ err }, 'minecraft log ingestion failed'));
