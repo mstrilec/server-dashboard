@@ -43,7 +43,13 @@ fi
 
 apt-get install -y --no-install-recommends smartmontools
 # smartd вимкнено навмисно: знімок робить лише наш таймер.
-systemctl disable --now smartd 2>/dev/null || true
+# Справжній юніт на Ubuntu — smartmontools.service, а smartd.service лише його аліас.
+if systemctl cat smartmontools.service >/dev/null 2>&1; then
+  systemctl disable --now smartmontools.service || true
+elif systemctl cat smartd.service >/dev/null 2>&1; then
+  systemctl disable --now smartd.service || true
+fi
+systemctl is-active smartmontools.service smartd.service 2>/dev/null || true
 
 install -d -m 0755 "$STATE"
 for u in "${UNITS[@]}"; do
