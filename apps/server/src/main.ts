@@ -76,7 +76,7 @@ const systemInfo = cachedSystemInfo({
 
 const smart = new SmartService(config.smartPath);
 
-export const historyStore = new HistoryStore(
+const historyStore = new HistoryStore(
   join(config.dataDir, 'mc-history.db'),
   config.timezone,
   () => minecraft.state().status === 'running',
@@ -112,6 +112,7 @@ const app = await buildApp({
   world,
   systemInfo,
   smart,
+  history: historyStore,
 });
 app.addHook('onClose', async () => {
   sampler.stop();

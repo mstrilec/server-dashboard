@@ -9,6 +9,7 @@ import type { LogsDocker } from './docker/client.js';
 import type { ContainerHistory } from './docker/container-history.js';
 import type { ContainerService } from './docker/containers.js';
 import { DockerUnavailableError } from './docker/errors.js';
+import type { HistoryStore } from './history/store.js';
 import type { SmartService } from './disk/smart.js';
 import type { McService } from './minecraft/service.js';
 import type { WorldService } from './minecraft/world.js';
@@ -17,6 +18,7 @@ import type { MetricsSampler } from './metrics/sampler.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerContainerRoutes } from './routes/containers.js';
 import { registerDiskRoutes } from './routes/disk.js';
+import { registerHistoryRoutes } from './routes/history.js';
 import { registerMinecraftRoutes } from './routes/minecraft.js';
 import { registerMetricsRoutes } from './routes/metrics.js';
 import { registerSystemRoutes } from './routes/system.js';
@@ -37,6 +39,7 @@ export interface AppDeps {
   /** Host facts for neofetch (cached by the caller). */
   systemInfo?: () => Promise<SystemInfo>;
   smart?: SmartService;
+  history?: HistoryStore;
 }
 
 async function registerWeb(app: FastifyInstance, webDist: string): Promise<void> {
@@ -90,6 +93,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   if (deps.minecraft) await registerMinecraftRoutes(app, deps.minecraft);
   if (deps.systemInfo) await registerSystemRoutes(app, deps.systemInfo);
   if (deps.smart) await registerDiskRoutes(app, deps.smart);
+  if (deps.history) await registerHistoryRoutes(app, deps.history);
   if (deps.metrics && deps.containers && deps.docker) {
     await new Hub({
       containers: deps.containers,
