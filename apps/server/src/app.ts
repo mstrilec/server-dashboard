@@ -15,7 +15,9 @@ import { registerAuthRoutes } from './routes/auth.js';
 import { registerContainerRoutes } from './routes/containers.js';
 import { registerMinecraftRoutes } from './routes/minecraft.js';
 import { registerMetricsRoutes } from './routes/metrics.js';
+import { registerSystemRoutes } from './routes/system.js';
 import { registerTopologyRoutes } from './routes/topology.js';
+import type { SystemInfo } from '@sd/shared';
 import type { TopologyConfig } from './topology/topology.js';
 import { Hub } from './ws/hub.js';
 
@@ -30,6 +32,8 @@ export interface AppDeps {
   docker?: LogsDocker;
   /** Loaded once at boot; defaults to an empty topology. */
   topology?: TopologyConfig;
+  /** Host facts for neofetch (cached by the caller). */
+  systemInfo?: () => Promise<SystemInfo>;
 }
 
 async function registerWeb(app: FastifyInstance, webDist: string): Promise<void> {
@@ -80,6 +84,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   if (deps.metrics) await registerMetricsRoutes(app, deps.metrics.history);
   if (deps.containers) await registerContainerRoutes(app, deps.containers, deps.minecraft);
   if (deps.minecraft) await registerMinecraftRoutes(app, deps.minecraft);
+  if (deps.systemInfo) await registerSystemRoutes(app, deps.systemInfo);
   if (deps.metrics && deps.containers) {
     await registerTopologyRoutes(app, {
       containers: deps.containers,

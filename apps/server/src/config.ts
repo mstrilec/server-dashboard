@@ -18,6 +18,12 @@ export interface Config {
   dataDir: string;
   topologyConfigPath: string;
   webDist: string | null;
+  /** IANA zone shown in neofetch and used for schedules. */
+  timezone: string;
+  /** Zone of the timestamps in Minecraft's latest.log. */
+  mcLogTz: string;
+  /** SMART report JSON for the NVMe drive. */
+  smartPath: string;
 }
 
 const port = z.coerce.number().int().min(1).max(65535);
@@ -43,6 +49,9 @@ const EnvSchema = z.object({
   DATA_DIR: nonEmpty.default('/data'),
   TOPOLOGY_CONFIG: nonEmpty.default('/config/dashboard.config.json'),
   WEB_DIST: z.string().optional(),
+  TIMEZONE: nonEmpty.default('Europe/Kyiv'),
+  MC_LOG_TZ: nonEmpty.default('UTC'),
+  SMART_PATH: nonEmpty.default('/smart/nvme0.json'),
 });
 
 /** Throws one Error naming every missing or invalid variable. */
@@ -77,5 +86,8 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     dataDir: e.DATA_DIR,
     topologyConfigPath: e.TOPOLOGY_CONFIG,
     webDist: e.WEB_DIST ?? null,
+    timezone: e.TIMEZONE,
+    mcLogTz: e.MC_LOG_TZ,
+    smartPath: e.SMART_PATH,
   };
 }

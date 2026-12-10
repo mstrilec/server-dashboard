@@ -1,5 +1,6 @@
 import { mkdirSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
+import { hostname } from 'node:os';
 import { join } from 'node:path';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
@@ -11,6 +12,7 @@ import { isPortInUse } from './minecraft/port-check.js';
 import { createRcon } from './minecraft/rcon.js';
 import { MetricsHistory } from './metrics/history.js';
 import { MetricsSampler } from './metrics/sampler.js';
+import { cachedSystemInfo } from './system/info.js';
 import { loadTopologyConfig } from './topology/topology.js';
 
 const config = loadConfig(process.env);
@@ -55,6 +57,13 @@ const minecraft = new McService({
 
 const topology = await loadTopologyConfig(config.topologyConfigPath);
 
+const systemInfo = cachedSystemInfo({
+  readFile: (p) => readFile(p, 'utf8'),
+  dockerVersion: async () => (await docker.version()).Version ?? null,
+  hostname,
+  timezone: config.timezone,
+});
+
 const app = await buildApp({
   config,
   metrics: { sampler, history },
@@ -62,6 +71,7 @@ const app = await buildApp({
   docker,
   minecraft,
   topology,
+  systemInfo,
 });
 app.addHook('onClose', async () => {
   sampler.stop();

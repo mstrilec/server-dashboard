@@ -23,6 +23,11 @@ export interface DockerLike {
   getEvents(opts: { filters: Record<string, string[]> }): Promise<NodeJS.ReadableStream>;
 }
 
+/** Daemon version, via the socket-proxy's allowed GET /version. */
+export interface VersionDocker {
+  version(): Promise<{ Version?: string }>;
+}
+
 /** The extra dockerode surface used for log streaming. */
 export interface LogsDocker {
   getContainer(id: string): {
@@ -44,11 +49,11 @@ export interface LogsDocker {
   };
 }
 
-export function createDocker(url: string): DockerLike & LogsDocker {
+export function createDocker(url: string): DockerLike & LogsDocker & VersionDocker {
   const u = new URL(url);
   return new Docker({
     host: u.hostname,
     port: Number(u.port || 2375),
     protocol: 'http',
-  }) as unknown as DockerLike & LogsDocker;
+  }) as unknown as DockerLike & LogsDocker & VersionDocker;
 }

@@ -29,6 +29,9 @@ export async function makeTestConfig(overrides: Partial<Config> = {}): Promise<C
     dataDir: '/data',
     topologyConfigPath: '/config/dashboard.config.json',
     webDist: null,
+    timezone: 'Europe/Kyiv',
+    mcLogTz: 'UTC',
+    smartPath: '/smart/nvme0.json',
     ...overrides,
   };
 }
