@@ -1,0 +1,56 @@
+# Minecraft (ATM, NeoForge) у Docker. Див. «Переїзд Minecraft» у deploy/README.md.
+# Зупиняти через `docker compose stop`, НЕ `down`: down видаляє контейнер, і панель його не знайде.
+name: minecraft
+
+services:
+  minecraft:
+    image: itzg/minecraft-server:2026.12.0-java21
+    labels:
+      dashboard.kind: minecraft
+    tty: true
+    stdin_open: true
+    restart: 'no'
+    stop_grace_period: 120s
+    mem_limit: 20g
+    logging:
+      driver: json-file
+      options:
+        max-size: '50m'
+        max-file: '3'
+    ports:
+      - '25588:25588/tcp'
+      - '127.0.0.1:25575:25575/tcp'
+    volumes:
+      - /home/maksym/minecraft-culture/allthemods:/data
+    environment:
+      EULA: 'TRUE'
+      TYPE: NEOFORGE
+      VERSION: 1.21.1
+      NEOFORGE_VERSION: 21.1.259
+      UID: '1000'
+      GID: '1000'
+      INIT_MEMORY: 8G
+      MAX_MEMORY: 16G
+      # Образ ПЕРЕЗАПИСУЄ user_jvm_args.txt рядком "$JVM_XX_OPTS -Xmx.. -Xms..", тож тут мають
+      # бути всі флаги з user_jvm_args.txt, крім -Xms/-Xmx. Значення — у .env (крок 15.3).
+      # `:?`, а не `:-`, навмисно: забуті флаги інакше тихо зникли б (див. README, крок 15.3).
+      JVM_XX_OPTS: ${JVM_XX_OPTS:?JVM_XX_OPTS не задано в deploy/minecraft/.env}
+      # Образ не чіпає server.properties (server-port, online-mode тощо). RCON увімкнено
+      # в server.properties вручну (крок 15.3), SERVER_PORT потрібен для healthcheck образу.
+      SKIP_SERVER_PROPERTIES: 'true'
+      SERVER_PORT: '25588'
+      ENABLE_RCON: 'true'
+      RCON_PORT: '25575'
+      RCON_PASSWORD: ${RCON_PASSWORD:?RCON_PASSWORD не задано в deploy/minecraft/.env}
+    # Healthcheck образу (mc-health) з довшим start_period: модпак стартує кілька хвилин.
+    healthcheck:
+      test: mc-health
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10m
+
+networks:
+  default:
+    driver_opts:
+      com.docker.network.bridge.name: mc-net

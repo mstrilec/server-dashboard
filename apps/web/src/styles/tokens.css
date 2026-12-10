@@ -1,0 +1,27 @@
+/* Palette from spec §8, verbatim (prettier would lowercase the hex). */
+/* prettier-ignore */
+:root {
+  --bg: #1B2230;
+  --raise: #242D3D;
+  --raise-2: #2C3649;
+  --line: #33405A;
+  --wire: #4A5873;
+  --text: #E6E9EF;
+  --mute: #8D97AB;
+  --lamp: #F0B23E;
+  --moss: #6FA35B;
+  --red: #C8553D;
+  --console: #121823;
+
+  /* Derived shades used by the approved mockups. */
+  --control: #34405A; /* plain buttons, empty meter cells, segmented thumb */
+  --control-hover: #3D4A66;
+  --lamp-hover: #F5C362;
+  --on-lamp: #2A1E05; /* text on lamp */
+  --red-text: #E58A77; /* red as text: #C8553D is too dark for small text on bg */
+  --hub-line: #56647F;
+  --console-text: #B9C2D3;
+  --console-dim: #5E6A80;
+
+  color-scheme: dark;
+}

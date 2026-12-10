@@ -1,0 +1,95 @@
+# Панель і docker-socket-proxy. Запускати через deploy/deploy.sh (див. deploy/README.md).
+name: server-dashboard
+
+services:
+  dashboard:
+    build:
+      context: ..
+      dockerfile: deploy/Dockerfile
+    # Хостова мережа: панель слухає 8090 на хості, тож доступ обмежує UFW
+    # (опубліковані Docker-порти UFW обходять), а proxy і RCON доступні на 127.0.0.1.
+    network_mode: host
+    env_file: .env
+    environment:
+      # Шляхи всередині контейнера — мають збігатися з томами нижче.
+      HOST_ROOT: /host
+      DATA_DIR: /data
+      MC_DATA_DIR: /mc
+      TOPOLOGY_CONFIG: /config/dashboard.config.json
+    volumes:
+      - dashboard-data:/data
+      # Лише os-release, НЕ весь корінь: панель працює з uid 1000 (= maksym) і з / бачила б
+      # усе, що може прочитати maksym (ключі, .env, сокети). Змонтований файл повідомляє
+      # statfs своєї файлової системи — кореня хоста, тож диск на огляді рахується з нього.
+      - /etc/os-release:/host/etc/os-release:ro
+      - /home/maksym/minecraft-culture/allthemods:/mc:ro
+      - ./dashboard.config.json:/config/dashboard.config.json:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 512m
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: '50m'
+        max-file: '3'
+    labels:
+      - dashboard.protected=true
+    # В образі немає curl, тому перевірка через fetch у node.
+    healthcheck:
+      test:
+        - CMD
+        - node
+        - -e
+        - "fetch('http://127.0.0.1:8090/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+    depends_on:
+      - socket-proxy
+
+  socket-proxy:
+    image: lscr.io/linuxserver/socket-proxy:3.4.9-r0-ls109
+    environment:
+      # Дозволено: список/inspect/stats контейнерів, події, start/stop/restart, логи (лише GET).
+      CONTAINERS: '1'
+      EVENTS: '1'
+      ALLOW_START: '1'
+      ALLOW_STOP: '1'
+      ALLOW_RESTARTS: '1'
+      ALLOW_LOGS: '1'
+      # Заборонено: будь-які інші POST, exec, образи, томи, мережі.
+      POST: '0'
+      EXEC: '0'
+      IMAGES: '0'
+      VOLUMES: '0'
+      NETWORKS: '0'
+      # PING і VERSION лишаються за замовчуванням (1), INFO — 0 (панель /info не викликає).
+      # Тайм-аути HAProxy у хвилинах (за замовчуванням 10): потоки подій і логів тихих
+      # контейнерів інакше обриваються кожні 10 хв.
+      TIMEOUT_CLIENT: '1440'
+      TIMEOUT_SERVER: '1440'
+    volumes:
+      - /var/run/docker.sock:/var/run/docker.sock:ro
+    ports:
+      - '127.0.0.1:2375:2375'
+    read_only: true
+    tmpfs:
+      - /run
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: '50m'
+        max-file: '3'
+    labels:
+      - dashboard.protected=true
+
+volumes:
+  dashboard-data:

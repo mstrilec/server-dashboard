@@ -1,0 +1,82 @@
+import { mkdirSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
+import { join } from 'node:path';
+import { buildApp } from './app.js';
+import { loadConfig } from './config.js';
+import { createDocker } from './docker/client.js';
+import { ContainerService } from './docker/containers.js';
+import { createMetricsSource } from './metrics/collector.js';
+import { McService } from './minecraft/service.js';
+import { isPortInUse } from './minecraft/port-check.js';
+import { createRcon } from './minecraft/rcon.js';
+import { MetricsHistory } from './metrics/history.js';
+import { MetricsSampler } from './metrics/sampler.js';
+import { loadTopologyConfig } from './topology/topology.js';
+
+const config = loadConfig(process.env);
+
+mkdirSync(config.dataDir, { recursive: true });
+const history = new MetricsHistory(join(config.dataDir, 'metrics.db'));
+// `app` is created below; the sampler only logs after start(), by which time it exists.
+const sampler = new MetricsSampler(createMetricsSource(config.hostRoot), history, {
+  logger: { warn: (obj, msg) => app.log.warn(obj, msg) },
+});
+
+const docker = createDocker(config.dockerUrl);
+const containers = new ContainerService(docker, {
+  logger: { warn: (obj, msg) => app.log.warn(obj, msg) },
+});
+
+const rcon = createRcon(config.rcon);
+/** ops.json is written by the game; a missing or unreadable file just means "nobody is op". */
+async function readOps(): Promise<string[]> {
+  try {
+    const parsed: unknown = JSON.parse(await readFile(join(config.mcDataDir, 'ops.json'), 'utf8'));
+    if (!Array.isArray(parsed)) return [];
+    return parsed.flatMap((e: unknown) => {
+      const name = (e as { name?: unknown } | null)?.name;
+      return typeof name === 'string' ? [name] : [];
+    });
+  } catch {
+    return [];
+  }
+}
+const minecraft = new McService({
+  containers,
+  rcon,
+  portInUse: (p) => isPortInUse(p),
+  readOps,
+  mcPort: config.mcPort,
+  logger: {
+    debug: (obj, msg) => app.log.debug(obj, msg),
+    warn: (obj, msg) => app.log.warn(obj as object, msg),
+  },
+});
+
+const topology = await loadTopologyConfig(config.topologyConfigPath);
+
+const app = await buildApp({
+  config,
+  metrics: { sampler, history },
+  containers,
+  docker,
+  minecraft,
+  topology,
+});
+app.addHook('onClose', async () => {
+  sampler.stop();
+  minecraft.stopPolling();
+  await rcon.close();
+  containers.unwatch();
+  history.close();
+});
+sampler.start();
+containers.watch();
+
+for (const signal of ['SIGINT', 'SIGTERM'] as const) {
+  process.once(signal, () => {
+    app.close().finally(() => process.exit(0));
+  });
+}
+
+await app.listen({ port: config.port, host: config.host });

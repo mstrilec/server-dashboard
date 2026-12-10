@@ -1,0 +1,9 @@
+**/node_modules
+**/dist
+**/coverage
+**/*.log
+.git
+.superpowers
+deploy/.env
+deploy/minecraft/.env
+**/.env
