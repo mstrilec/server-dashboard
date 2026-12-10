@@ -24,17 +24,17 @@ services:
       - /home/maksym/minecraft-culture/allthemods:/data
     environment:
       EULA: 'TRUE'
-      TYPE: NEOFORGE
-      VERSION: 1.21.1
-      NEOFORGE_VERSION: 21.1.259
+      # Запуск рівно як у run.sh збірки, без інсталятора NeoForge: образ не чіпає libraries/,
+      # run.sh і user_jvm_args.txt. Java отримує ті самі аргументи, що й `./run.sh`:
+      #   java @user_jvm_args.txt @libraries/net/neoforged/neoforge/21.1.259/unix_args.txt
+      TYPE: CUSTOM
+      CUSTOM_JAR_EXEC: '@user_jvm_args.txt @libraries/net/neoforged/neoforge/21.1.259/unix_args.txt'
       UID: '1000'
       GID: '1000'
+      # Ті самі значення, що -Xms/-Xmx у user_jvm_args.txt (там вони стоять пізніше і так
+      # чи інакше перемагають); задані тут, щоб образ не підставив свій типовий 1G.
       INIT_MEMORY: 8G
       MAX_MEMORY: 16G
-      # Образ ПЕРЕЗАПИСУЄ user_jvm_args.txt рядком "$JVM_XX_OPTS -Xmx.. -Xms..", тож тут мають
-      # бути всі флаги з user_jvm_args.txt, крім -Xms/-Xmx. Значення — у .env (крок 15.3).
-      # `:?`, а не `:-`, навмисно: забуті флаги інакше тихо зникли б (див. README, крок 15.3).
-      JVM_XX_OPTS: ${JVM_XX_OPTS:?JVM_XX_OPTS не задано в deploy/minecraft/.env}
       # Образ не чіпає server.properties (server-port, online-mode тощо). RCON увімкнено
       # в server.properties вручну (крок 15.3), SERVER_PORT потрібен для healthcheck образу.
       SKIP_SERVER_PROPERTIES: 'true'
