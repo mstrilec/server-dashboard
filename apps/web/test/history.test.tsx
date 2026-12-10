@@ -111,7 +111,12 @@ describe('eventText', () => {
     expect(restart('failed_timeout')).toBe('нічний перезапуск: не піднявся за 15 хв');
     expect(restart('exploded')).toBe('нічний перезапуск');
     expect(restart(null)).toBe('нічний перезапуск');
-    expect(restart('ok abc')).toBe('нічний перезапуск');
+    // a known outcome is shown whatever follows it; a fractional duration is floored
+    expect(restart('ok abc')).toBe('нічний перезапуск: готово');
+    expect(restart('ok 59.9')).toBe('нічний перезапуск: готово за 59 с');
+    expect(restart('cancelled_save extra words')).toBe(
+      'нічний перезапуск: скасовано: світ не зберігся',
+    );
   });
 });
 

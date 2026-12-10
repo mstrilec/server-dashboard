@@ -8,6 +8,7 @@ import { McWidget } from './McWidget';
 import { MoodWindow } from './MoodWindow';
 import { Neofetch } from './Neofetch';
 import { NetworkWindow } from './NetworkWindow';
+import { ScheduleWidget } from './ScheduleWidget';
 import { TopContainers } from './TopContainers';
 
 const NO_CONTAINERS: ContainerSummary[] = [];
@@ -49,6 +50,10 @@ export function OverviewPage() {
         error={dockerError}
         index={4}
         className="lg:col-span-4 lg:col-start-1 lg:row-span-2 lg:row-start-3"
+      />
+      <ScheduleWidget
+        index={4}
+        className="lg:col-span-3 lg:col-start-5 lg:row-span-2 lg:row-start-3"
       />
       <Neofetch
         info={system.data}

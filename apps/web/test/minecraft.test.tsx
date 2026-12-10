@@ -125,6 +125,13 @@ type Handler = (url: string, init: RequestInit | undefined) => Response | undefi
 function mockApi(handler: Handler = () => undefined) {
   const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = String(input);
+    if (url === '/api/minecraft/schedule')
+      return jsonResponse(200, {
+        settings: { enabled: true, time: '05:00' },
+        nextRunAt: null,
+        phase: 'idle',
+        lastResult: null,
+      });
     return handler(url, init) ?? jsonResponse(200, { output: '' });
   });
   vi.stubGlobal('fetch', fetchMock);
@@ -399,11 +406,17 @@ describe('CommandInput', () => {
 describe('layout', () => {
   const windows = () => screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
 
-  it('is one column on a phone: state, players, console, teleport', () => {
+  it('is one column on a phone: state, players, console, teleport, schedule', () => {
     setViewportWidth(390);
     mockApi();
     renderPage(RUNNING);
-    expect(windows()).toEqual(['all the mods 10', 'гравці', 'консоль', 'телепорт']);
+    expect(windows()).toEqual([
+      'all the mods 10',
+      'гравці',
+      'консоль',
+      'телепорт',
+      'нічний перезапуск',
+    ]);
   });
 
   it('places the windows on the 12-column grid from 1024 px', () => {

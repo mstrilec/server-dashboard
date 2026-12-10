@@ -1,5 +1,6 @@
 import {
   dayKey,
+  RestartOutcomeSchema,
   zonedToUtc,
   type ActivityDay,
   type ChatMessage,
@@ -7,6 +8,7 @@ import {
   type HistoryRange,
   type PlayerDetail,
   type PlayerTotal,
+  type RestartOutcome,
   type TpsPoint,
 } from '@sd/shared';
 import { useInfiniteQuery, useQuery } from '@tanstack/react-query';
@@ -127,26 +129,29 @@ export function lagMs(e: HistoryEvent): number | null {
 const lagText = (ms: number | null) =>
   ms === null ? 'лаг' : `лаг ${Math.max(1, Math.round(ms / 1000))} с`;
 
-const RESTART: Record<string, string> = {
+const RESTART_LABEL: Record<Exclude<RestartOutcome, 'ok'>, string> = {
   cancelled_save: 'скасовано: світ не зберігся',
   skipped_stopped: 'пропущено: сервер вимкнений',
   cancelled_manual: 'скасовано вручну',
   failed_timeout: 'не піднявся за 15 хв',
 };
 
-/** `${outcome}` or `${outcome} ${durationSec}` → Ukrainian; anything else → a neutral label. */
+const RESTART_BASE = 'нічний перезапуск';
+
+/** The one text of a nightly restart result, for history events and the schedule window. */
+export function restartLabel(outcome: RestartOutcome, durationSec: number | null): string {
+  if (outcome !== 'ok') return `${RESTART_BASE}: ${RESTART_LABEL[outcome]}`;
+  if (durationSec === null || !Number.isFinite(durationSec)) return `${RESTART_BASE}: готово`;
+  const sec = Math.max(0, Math.floor(durationSec));
+  return `${RESTART_BASE}: готово за ${sec < 60 ? `${sec} с` : formatDuration(sec)}`;
+}
+
+/** `${outcome}` [+ ` ${durationSec}`] → Ukrainian; an unknown outcome → a neutral label. */
 function restartText(text: string | null): string {
-  const base = 'нічний перезапуск';
-  const [outcome, duration, ...rest] = (text ?? '').trim().split(/\s+/);
-  if (rest.length > 0 || !outcome) return base;
-  if (outcome === 'ok') {
-    if (duration === undefined) return `${base}: готово`;
-    const sec = Number(duration);
-    if (!/^\d+$/.test(duration) || !Number.isFinite(sec)) return base;
-    return `${base}: готово за ${sec < 60 ? `${sec} с` : formatDuration(sec)}`;
-  }
-  const label = RESTART[outcome];
-  return label && duration === undefined ? `${base}: ${label}` : base;
+  const [outcome, duration] = (text ?? '').trim().split(/\s+/);
+  if (!outcome || !RestartOutcomeSchema.safeParse(outcome).success) return RESTART_BASE;
+  const sec = duration !== undefined && /^\d+(\.\d+)?$/.test(duration) ? Number(duration) : null;
+  return restartLabel(outcome as RestartOutcome, sec);
 }
 
 /**

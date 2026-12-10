@@ -11,6 +11,7 @@ import { useChannel, useLogLines } from '../../lib/ws';
 import { CommandInput } from './CommandInput';
 import { McHeader } from './McHeader';
 import { PlayersList } from './PlayersList';
+import { ScheduleWindow } from './ScheduleWindow';
 import { TeleportForm } from './TeleportForm';
 import { useMcAction } from './useMcAction';
 
@@ -28,6 +29,7 @@ function NotCreated() {
         cd ~/server-dashboard/deploy/minecraft && docker compose up -d
       </pre>
       <p className="text-mut">Зупиняй через панель або docker compose stop, а не down.</p>
+      <ScheduleWindow index={6} className="lg:col-span-4 lg:col-start-9 lg:row-start-5" />
     </div>
   );
 }
@@ -42,8 +44,8 @@ const RCON_HINT: Record<NonNullable<McState['rconProblem']>, string> = {
  *   row 1     state (1–8)           | players (9–12, rows 1–2)
  *   rows 2–4  console (1–8)         | world (9–12, row 3), teleport (row 4)
  * The world window sits in the right column under players; the restart-schedule window
- * (a later task) takes the next row.
- * Narrower, one column in DOM order: state, players, world, console, teleport.
+ * takes row 5 below the teleport form.
+ * Narrower, one column in DOM order: state, players, world, console, teleport, schedule.
  */
 export function MinecraftPage() {
   const desktop = useIsDesktop();
@@ -116,6 +118,7 @@ export function MinecraftPage() {
         index={5}
         className="lg:col-span-4 lg:col-start-9 lg:row-start-4"
       />
+      <ScheduleWindow index={6} className="lg:col-span-4 lg:col-start-9 lg:row-start-5" />
     </div>
   );
 }
