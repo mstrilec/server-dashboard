@@ -1,14 +1,12 @@
 import { Boxes, Gamepad2, History, LayoutDashboard, ScrollText } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { useMediaQuery } from '../lib/use-media-query';
-import { Button, type ButtonProps } from './ui/button';
 import { Wallpaper } from './glass/Wallpaper';
 import { Dock } from './shell/Dock';
 import { SideNav } from './shell/SideNav';
 import { ThemePalette, useThemePaletteHotkeys } from './shell/ThemePalette';
 import { TopBar } from './shell/TopBar';
 import type { ShellTab } from './shell/types';
-import { useLogout } from './shell/useLogout';
 
 export const TABS: readonly ShellTab[] = [
   { n: 1, to: '/', label: 'Огляд', icon: LayoutDashboard },
@@ -17,28 +15,6 @@ export const TABS: readonly ShellTab[] = [
   { n: 4, to: '/logs', label: 'Журнали', icon: ScrollText },
   { n: 5, to: '/history', label: 'Історія', icon: History },
 ];
-
-/** Still used by the v1 Overview page until Task 7 replaces it. */
-export function LogoutButton({
-  variant = 'ghost',
-  className,
-}: {
-  variant?: ButtonProps['variant'];
-  className?: string;
-}) {
-  const { logout, pending } = useLogout();
-  return (
-    <Button
-      variant={variant}
-      size={variant === 'ghost' ? 'sm' : 'md'}
-      disabled={pending}
-      onClick={() => void logout()}
-      className={className}
-    >
-      Вийти
-    </Button>
-  );
-}
 
 export function AppShell({
   world,

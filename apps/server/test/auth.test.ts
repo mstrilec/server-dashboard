@@ -67,7 +67,6 @@ describe('loadConfig', () => {
       mcDataDir: '/mc',
       hostRoot: '/host',
       dataDir: '/data',
-      topologyConfigPath: '/config/dashboard.config.json',
       webDist: null,
     });
     expect(loadConfig(valid).port).toBe(8090);

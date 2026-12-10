@@ -27,7 +27,6 @@ export async function makeTestConfig(overrides: Partial<Config> = {}): Promise<C
     mcDataDir: '/mc',
     hostRoot: '/host',
     dataDir: '/data',
-    topologyConfigPath: '/config/dashboard.config.json',
     webDist: null,
     timezone: 'Europe/Kyiv',
     mcLogTz: 'UTC',

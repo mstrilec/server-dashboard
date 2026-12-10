@@ -4,8 +4,7 @@ import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { StatusSquare } from '../../components/StatusSquare';
 import { Button } from '../../components/ui/button';
 import { cn } from '../../lib/cn';
-import { formatBytes, formatUptime } from '../../lib/format';
-import { plural } from '../overview/topology';
+import { formatBytes, formatUptime, plural } from '../../lib/format';
 
 export type McAction = 'start' | 'stop' | 'restart';
 
@@ -89,12 +88,12 @@ function Facts({ mc }: { mc: McState }) {
   );
 }
 
-function stopWhat(online: number): string {
+export function stopWhat(online: number): string {
   if (online === 0) return 'Світ збережеться. Запустити знову можна тут або на огляді.';
   return `Зараз у грі ${online} ${plural(online, 'гравець', 'гравці', 'гравців')}. Світ збережеться, їх від'єднає.`;
 }
 
-function restartWhat(online: number): string {
+export function restartWhat(online: number): string {
   const back = 'Сервер завантажиться знову за кілька хвилин.';
   if (online === 0) return `Світ збережеться. ${back}`;
   return `Зараз у грі ${online} ${plural(online, 'гравець', 'гравці', 'гравців')}, їх від'єднає. ${back}`;

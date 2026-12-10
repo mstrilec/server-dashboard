@@ -16,8 +16,6 @@ import {
   PlayerSchema,
   ServerMessageSchema,
   TeleportRequestSchema,
-  TopologyNodeSchema,
-  TopologySchema,
 } from '../src/index.js';
 
 const snapshot = {
@@ -54,17 +52,6 @@ const mc = {
   memoryBytes: 1,
   memoryLimitBytes: 2,
   rconProblem: null,
-};
-const node = {
-  id: 'n',
-  label: 'N',
-  side: 'left',
-  kind: 'project',
-  status: 'ok',
-  running: 1,
-  total: 1,
-  description: null,
-  containerIds: ['abc'],
 };
 
 describe('schemas', () => {
@@ -104,12 +91,6 @@ describe('schemas', () => {
       true,
     );
     expect(TeleportRequestSchema.safeParse({ who: 'a', to: { x: 1 } }).success).toBe(false);
-  });
-
-  it('parses topology', () => {
-    expect(TopologyNodeSchema.parse(node)).toEqual(node);
-    const topo = { host: { label: 'h', os: 'o', uptimeSec: 1 }, nodes: [node] };
-    expect(TopologySchema.parse(topo)).toEqual(topo);
   });
 
   it('Channel and ClientMessage', () => {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatBytes, formatDimension, formatUptime } from '../src/lib/format';
+import { formatBytes, formatDimension, formatRate, formatUptime } from '../src/lib/format';
 
 describe('formatBytes', () => {
   it('uses one decimal below 10 and whole numbers above', () => {
@@ -33,5 +33,18 @@ describe('formatDimension', () => {
     expect(formatDimension('minecraft:the_end')).toBe('End');
     expect(formatDimension('the_end')).toBe('End');
     expect(formatDimension('twilightforest:twilight_forest')).toBe('twilight_forest');
+  });
+});
+
+describe('formatRate', () => {
+  it('uses decimal units with one decimal', () => {
+    expect(formatRate(1_234_567)).toBe('1.2 MB/s');
+    expect(formatRate(3_800)).toBe('3.8 KB/s');
+    expect(formatRate(2_500_000_000)).toBe('2.5 GB/s');
+    expect(formatRate(512)).toBe('512 B/s');
+    expect(formatRate(0)).toBe('0 B/s');
+  });
+  it('carries into the next unit instead of «1000.0 KB/s»', () => {
+    expect(formatRate(999_960)).toBe('1.0 MB/s');
   });
 });

@@ -16,7 +16,6 @@ export interface Config {
    */
   hostRoot: string;
   dataDir: string;
-  topologyConfigPath: string;
   webDist: string | null;
   /** IANA zone shown in neofetch and used for schedules. */
   timezone: string;
@@ -47,7 +46,6 @@ const EnvSchema = z.object({
   MC_DATA_DIR: nonEmpty.default('/mc'),
   HOST_ROOT: nonEmpty.default('/host'),
   DATA_DIR: nonEmpty.default('/data'),
-  TOPOLOGY_CONFIG: nonEmpty.default('/config/dashboard.config.json'),
   WEB_DIST: z.string().optional(),
   TIMEZONE: nonEmpty.default('Europe/Kyiv'),
   MC_LOG_TZ: nonEmpty.default('UTC'),
@@ -84,7 +82,6 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     mcDataDir: e.MC_DATA_DIR,
     hostRoot: e.HOST_ROOT,
     dataDir: e.DATA_DIR,
-    topologyConfigPath: e.TOPOLOGY_CONFIG,
     webDist: e.WEB_DIST ?? null,
     timezone: e.TIMEZONE,
     mcLogTz: e.MC_LOG_TZ,

@@ -9,7 +9,7 @@ import { Button } from '../../components/ui/button';
 import { api } from '../../lib/api';
 import { formatBytes } from '../../lib/format';
 import { useChannel, useChannelError } from '../../lib/ws';
-import { containerTone } from '../overview/NodePanel';
+import { containerTone } from '../../lib/containers';
 import { groupContainers, label, STANDALONE, type ContainerGroup } from './groups';
 
 const LINK_BUTTON =

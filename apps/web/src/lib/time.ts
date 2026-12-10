@@ -1,7 +1,7 @@
 import { zonedParts } from '@sd/shared';
 import { useEffect, useState } from 'react';
 
-/** Until Task 6 the zone is fixed; later it comes from /api/system. */
+/** Until /api/system answers (its `timezone` wins). */
 export const UI_TZ = 'Europe/Kyiv';
 
 const WEEKDAYS = ['нд', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'] as const;

@@ -13,7 +13,6 @@ import { createRcon } from './minecraft/rcon.js';
 import { MetricsHistory } from './metrics/history.js';
 import { MetricsSampler } from './metrics/sampler.js';
 import { cachedSystemInfo } from './system/info.js';
-import { loadTopologyConfig } from './topology/topology.js';
 
 const config = loadConfig(process.env);
 
@@ -55,8 +54,6 @@ const minecraft = new McService({
   },
 });
 
-const topology = await loadTopologyConfig(config.topologyConfigPath);
-
 const systemInfo = cachedSystemInfo({
   readFile: (p) => readFile(p, 'utf8'),
   dockerVersion: async () => (await docker.version()).Version ?? null,
@@ -70,7 +67,6 @@ const app = await buildApp({
   containers,
   docker,
   minecraft,
-  topology,
   systemInfo,
 });
 app.addHook('onClose', async () => {

@@ -3,6 +3,7 @@ import { Globe, LogOut, Palette } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, NavLink } from 'react-router';
 import { cn } from '../../lib/cn';
+import { useSystemInfo } from '../../lib/system';
 import { formatBarClock, UI_TZ, useNow } from '../../lib/time';
 import { useMediaQuery } from '../../lib/use-media-query';
 import { useChannel, useConnection } from '../../lib/ws';
@@ -45,7 +46,8 @@ export function TopBar({
   const wide = useMediaQuery('(min-width: 768px)');
   const sideNav = useMediaQuery('(min-width: 1024px)');
   const { logout, pending } = useLogout();
-  const clock = <time className="text-tx tabular-nums">{formatBarClock(now, UI_TZ)}</time>;
+  const tz = useSystemInfo().data?.timezone ?? UI_TZ;
+  const clock = <time className="text-tx tabular-nums">{formatBarClock(now, tz)}</time>;
 
   return (
     <header className="glass-bar fixed inset-x-0 top-0 z-30 flex h-14 items-center gap-4 border-b border-line px-4 text-[13px] text-sub">

@@ -85,6 +85,28 @@ describe('AppShell', () => {
     client.close();
   });
 
+  it('runs the clock in the server time zone from /api/system', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-10T15:25:00Z'));
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () =>
+        jsonResponse(200, {
+          hostname: 'h',
+          user: 'maksym',
+          kernel: null,
+          dockerVersion: null,
+          timezone: 'Asia/Tokyo',
+        }),
+      ),
+    );
+    renderWithProviders(<AppShell>вміст</AppShell>);
+
+    const bar = screen.getByRole('banner');
+    expect(within(bar).getByText('чт, 10 гру 17:25')).toBeInTheDocument();
+    expect(await within(bar).findByText('пт, 11 гру 00:25')).toBeInTheDocument();
+  });
+
   it("shows «відновлюю з'єднання…» instead of stats while the socket reconnects", () => {
     setViewportWidth(1280);
     const { client, sockets } = fakeSocketClient();
@@ -132,7 +154,9 @@ describe('AppShell', () => {
 
   it('«Вийти» logs out and goes to /login', async () => {
     setViewportWidth(1280);
-    const fetchMock = vi.fn(async () => jsonResponse(204));
+    const fetchMock = vi.fn<typeof fetch>(async (url) =>
+      String(url) === '/api/system' ? jsonResponse(503) : jsonResponse(204),
+    );
     vi.stubGlobal('fetch', fetchMock);
     renderWithProviders(
       <Routes>

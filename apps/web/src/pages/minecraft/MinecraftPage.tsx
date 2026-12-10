@@ -2,24 +2,16 @@ import { DOCKER_UNAVAILABLE_MESSAGE, type McState } from '@sd/shared';
 import { useState } from 'react';
 import { Console } from '../../components/Console';
 import { ErrorNotice } from '../../components/ErrorNotice';
-import { useToast } from '../../components/Toast';
-import { api } from '../../lib/api';
 import { useIsDesktop, useMediaQuery } from '../../lib/use-media-query';
 import { useChannel, useLogLines } from '../../lib/ws';
 import { CommandInput } from './CommandInput';
-import { McHeader, type McAction } from './McHeader';
+import { McHeader } from './McHeader';
 import { PlayersList } from './PlayersList';
 import { TeleportForm } from './TeleportForm';
+import { useMcAction } from './useMcAction';
 
 /** Same as the console's scrollback. */
 const LOG_LINES = 5000;
-
-// Start and restart return before Minecraft has loaded (1–3 min): say it is under way.
-const DONE: Record<McAction, string> = {
-  start: 'Запускається…',
-  stop: 'Зупинено',
-  restart: 'Перезапускається…',
-};
 
 function NotCreated() {
   return (
@@ -44,26 +36,11 @@ const RCON_HINT: Record<NonNullable<McState['rconProblem']>, string> = {
 export function MinecraftPage() {
   const desktop = useIsDesktop();
   const wide = useMediaQuery('(min-width: 1024px)');
-  const toast = useToast();
   const mc = useChannel<McState>('minecraft');
   const lines = useLogLines(mc?.containerId ?? null, LOG_LINES);
-  const [pending, setPending] = useState<McAction | null>(null);
+  const { pending, act } = useMcAction();
   const [tpWho, setTpWho] = useState('');
   const [focusRequest, setFocusRequest] = useState(0);
-
-  const act = async (action: McAction) => {
-    setPending(action);
-    try {
-      await api(`/api/minecraft/${action}`, { method: 'POST' });
-      toast(DONE[action]);
-    } catch (err) {
-      // Stop and restart run inside a ConfirmDialog, which shows the error itself.
-      if (action === 'start') toast(err instanceof Error ? err.message : String(err), 'bad');
-      throw err;
-    } finally {
-      setPending(null);
-    }
-  };
 
   const running = mc?.status === 'running';
   const players = mc?.players ?? [];
