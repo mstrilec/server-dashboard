@@ -7,6 +7,10 @@ import './styles/index.css';
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { App } from './App';
+import { applyTheme, readStoredTheme } from './lib/theme';
+
+// index.html already set data-theme; this also syncs the theme-color / color-scheme meta tags.
+applyTheme(readStoredTheme());
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

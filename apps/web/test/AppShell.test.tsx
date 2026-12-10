@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react';
+import { act, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router';
 import { afterEach, describe, expect, it, vi } from 'vitest';
@@ -105,6 +105,27 @@ describe('AppShell', () => {
     const bar = screen.getByRole('banner');
     expect(within(bar).getByText('чт, 10 гру 17:25')).toBeInTheDocument();
     expect(await within(bar).findByText('пт, 11 гру 00:25')).toBeInTheDocument();
+  });
+
+  it('keeps the Kyiv clock when /api/system reports an invalid time zone', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(new Date('2026-12-10T15:25:00Z'));
+    const fetchMock = vi.fn(async () =>
+      jsonResponse(200, {
+        hostname: 'h',
+        user: 'maksym',
+        kernel: null,
+        dockerVersion: null,
+        timezone: 'Not/AZone',
+      }),
+    );
+    vi.stubGlobal('fetch', fetchMock);
+    renderWithProviders(<AppShell>вміст</AppShell>);
+
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled());
+    await act(async () => {});
+    const bar = screen.getByRole('banner');
+    expect(within(bar).getByText('чт, 10 гру 17:25')).toBeInTheDocument();
   });
 
   it("shows «відновлюю з'єднання…» instead of stats while the socket reconnects", () => {

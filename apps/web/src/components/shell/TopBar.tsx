@@ -4,7 +4,7 @@ import type { ReactNode } from 'react';
 import { Link, NavLink } from 'react-router';
 import { cn } from '../../lib/cn';
 import { useSystemInfo } from '../../lib/system';
-import { formatBarClock, UI_TZ, useNow } from '../../lib/time';
+import { formatBarClock, safeTimeZone, useNow } from '../../lib/time';
 import { useMediaQuery } from '../../lib/use-media-query';
 import { useChannel, useConnection } from '../../lib/ws';
 import type { ShellTab } from './types';
@@ -46,7 +46,7 @@ export function TopBar({
   const wide = useMediaQuery('(min-width: 768px)');
   const sideNav = useMediaQuery('(min-width: 1024px)');
   const { logout, pending } = useLogout();
-  const tz = useSystemInfo().data?.timezone ?? UI_TZ;
+  const tz = safeTimeZone(useSystemInfo().data?.timezone);
   const clock = <time className="text-tx tabular-nums">{formatBarClock(now, tz)}</time>;
 
   return (

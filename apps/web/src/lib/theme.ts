@@ -2,6 +2,7 @@ import { useCallback, useSyncExternalStore } from 'react';
 
 export type ThemeId = 'catppuccin' | 'rosepine' | 'tokyo' | 'gruvbox' | 'nord' | 'latte';
 
+/** dots: --bg, --ac, --ok of the theme (a test keeps dots[0] equal to themes.css). */
 export const THEMES: ReadonlyArray<{ id: ThemeId; name: string; dots: [string, string, string] }> =
   [
     { id: 'catppuccin', name: 'catppuccin', dots: ['#1e1e2e', '#cba6f7', '#a6e3a1'] },
@@ -30,8 +31,21 @@ export function readStoredTheme(): ThemeId {
   }
 }
 
+function setMeta(name: string, content: string): void {
+  let meta = document.head.querySelector<HTMLMetaElement>(`meta[name="${name}"]`);
+  if (!meta) {
+    meta = document.createElement('meta');
+    meta.name = name;
+    document.head.append(meta);
+  }
+  meta.content = content;
+}
+
 export function applyTheme(id: ThemeId, opts: { persist?: boolean } = {}): void {
   document.documentElement.dataset.theme = id;
+  // The browser chrome and native controls follow the theme too. dots[0] is the theme's --bg.
+  setMeta('theme-color', THEMES.find((t) => t.id === id)!.dots[0]);
+  setMeta('color-scheme', id === 'latte' ? 'light' : 'dark');
   if (opts.persist) {
     try {
       localStorage.setItem(STORAGE_KEY, id);

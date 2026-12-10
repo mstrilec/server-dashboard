@@ -4,6 +4,17 @@ import { useEffect, useState } from 'react';
 /** Until /api/system answers (its `timezone` wins). */
 export const UI_TZ = 'Europe/Kyiv';
 
+/** `tz` if Intl knows it, else UI_TZ: a bad TIMEZONE on the server must not crash the shell. */
+export function safeTimeZone(tz: string | null | undefined): string {
+  if (!tz) return UI_TZ;
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return tz;
+  } catch {
+    return UI_TZ;
+  }
+}
+
 const WEEKDAYS = ['нд', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'] as const;
 const MONTHS = [
   'січ',

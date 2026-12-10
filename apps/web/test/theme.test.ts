@@ -78,6 +78,10 @@ describe('themes.css', () => {
     ]);
   });
 
+  it('the first palette dot of every theme is its --bg', () => {
+    for (const t of THEMES) expect(t.dots[0], t.id).toBe(vars(t.id).bg);
+  });
+
   it.each(THEMES.map((t) => t.id))('%s: text contrast on the window background', (id) => {
     const v = vars(id);
     const win = mix(v.bg!, 0.72, v.s1!);
@@ -92,6 +96,7 @@ describe('theme storage', () => {
     vi.unstubAllGlobals();
     localStorage.clear();
     delete document.documentElement.dataset.theme;
+    document.head.innerHTML = '';
   });
 
   it('falls back to catppuccin when localStorage throws', () => {
@@ -118,6 +123,28 @@ describe('theme storage', () => {
     expect(document.documentElement.dataset.theme).toBe('gruvbox');
     expect(localStorage.getItem('strlts.theme')).toBe('gruvbox');
     expect(onTheme).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['latte', 'nord', 'gruvbox'] as const)(
+    'applyTheme(%s) sets theme-color to the theme --bg and the matching color-scheme',
+    (id) => {
+      applyTheme(id);
+      const meta = (name: string) =>
+        document.head.querySelector<HTMLMetaElement>(`meta[name="${name}"]`)?.content;
+      expect(meta('theme-color')).toBe(vars(id).bg);
+      expect(meta('color-scheme')).toBe(id === 'latte' ? 'light' : 'dark');
+    },
+  );
+
+  it('applyTheme updates existing meta tags instead of adding new ones', () => {
+    document.head.innerHTML =
+      '<meta name="theme-color" content="#000000" /><meta name="color-scheme" content="dark" />';
+    applyTheme('latte');
+    expect(document.head.querySelectorAll('meta[name="theme-color"]')).toHaveLength(1);
+    expect(document.head.querySelectorAll('meta[name="color-scheme"]')).toHaveLength(1);
+    expect(document.head.querySelector<HTMLMetaElement>('meta[name="color-scheme"]')?.content).toBe(
+      'light',
+    );
   });
 
   it('applyTheme does not throw when storage throws', () => {
