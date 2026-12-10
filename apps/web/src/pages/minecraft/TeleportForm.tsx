@@ -1,5 +1,6 @@
 import type { CommandResult, TeleportRequest } from '@sd/shared';
 import { useEffect, useRef, useState, type ComponentProps } from 'react';
+import { Window } from '../../components/glass/Window';
 import { useToast } from '../../components/Toast';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
@@ -44,8 +45,8 @@ function Select({ className, ...props }: ComponentProps<'select'>) {
   return (
     <select
       className={cn(
-        'h-9 w-full min-w-0 rounded-sm border border-line bg-console px-2.5 text-text touch:h-11',
-        'transition-colors duration-150 hover:border-wire disabled:opacity-50',
+        'h-9 w-full min-w-0 rounded-md border border-line bg-bg2 px-2.5 text-tx touch:h-11',
+        'transition-colors duration-150 hover:border-mut disabled:opacity-50',
         className,
       )}
       {...props}
@@ -61,6 +62,8 @@ export function TeleportForm({
   onWhoChange,
   focusRequest,
   disabled,
+  index,
+  className,
 }: {
   players: string[];
   /** Lifted so a player row's «Телепортувати» can pick who goes. */
@@ -69,6 +72,8 @@ export function TeleportForm({
   /** Bumped by a player row: move focus to the destination field. */
   focusRequest: number;
   disabled: boolean;
+  index?: number;
+  className?: string;
 }) {
   const toast = useToast();
   const [mode, setMode] = useState<Mode>('player');
@@ -118,97 +123,96 @@ export function TeleportForm({
   const canSend = !off && !sending && whoNow !== '' && (mode === 'coords' || targetNow !== '');
 
   return (
-    <form
-      aria-labelledby="mc-teleport"
-      noValidate
-      className="flex flex-col gap-2 rounded-xl bg-raise p-4 text-[13px]"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void submit();
-      }}
-    >
-      <h2 id="mc-teleport" className="mb-1 text-sm font-semibold">
-        Телепорт
-      </h2>
-      <label className={FIELD}>
-        <span>Кого</span>
-        <Select
-          value={whoNow}
-          disabled={off}
-          onChange={(e) => {
-            onWhoChange(e.target.value);
-            setError(null);
-          }}
-        >
-          {players.length === 0 && <option value="">Нікого немає онлайн</option>}
-          {players.map((p) => (
-            <option key={p} value={p}>
-              {p}
-            </option>
-          ))}
-        </Select>
-      </label>
-      <Segmented
-        aria-label="Куди"
-        value={mode}
-        onValueChange={(m) => {
-          setMode(m);
-          setError(null);
+    <Window title="телепорт" index={index} className={className}>
+      <form
+        aria-label="телепорт"
+        noValidate
+        className="flex flex-col gap-2 text-[13px]"
+        onSubmit={(e) => {
+          e.preventDefault();
+          void submit();
         }}
-        options={MODES}
-      />
-      {mode === 'player' ? (
+      >
         <label className={FIELD}>
-          <span>До кого</span>
+          <span>Кого</span>
           <Select
-            ref={destination}
-            value={targetNow}
-            disabled={off || others.length === 0}
-            onChange={(e) => setTarget(e.target.value)}
+            value={whoNow}
+            disabled={off}
+            onChange={(e) => {
+              onWhoChange(e.target.value);
+              setError(null);
+            }}
           >
-            {others.length === 0 && <option value="">Більше нікого немає</option>}
-            {others.map((p) => (
+            {players.length === 0 && <option value="">Нікого немає онлайн</option>}
+            {players.map((p) => (
               <option key={p} value={p}>
                 {p}
               </option>
             ))}
           </Select>
         </label>
-      ) : (
-        <fieldset className={FIELD}>
-          <legend className="sr-only">Координати</legend>
-          <span aria-hidden>Куди</span>
-          <div className="grid grid-cols-3 gap-1.5">
-            {(['x', 'y', 'z'] as const).map((axis, i) => (
-              <Input
-                key={axis}
-                ref={i === 0 ? destination : undefined}
-                aria-label={axis}
-                placeholder={axis}
-                value={coords[i]}
-                disabled={off}
-                aria-invalid={error ? true : undefined}
-                autoComplete="off"
-                onChange={(e) => {
-                  const next = [...coords] as [string, string, string];
-                  next[i] = e.target.value;
-                  setCoords(next);
-                  setError(null);
-                }}
-                className="px-2"
-              />
-            ))}
-          </div>
-        </fieldset>
-      )}
-      {error && (
-        <p role="alert" className="text-red-text">
-          {error}
-        </p>
-      )}
-      <Button type="submit" variant="primary" disabled={!canSend} className="mt-1">
-        Телепортувати
-      </Button>
-    </form>
+        <Segmented
+          aria-label="Куди"
+          value={mode}
+          onValueChange={(m) => {
+            setMode(m);
+            setError(null);
+          }}
+          options={MODES}
+        />
+        {mode === 'player' ? (
+          <label className={FIELD}>
+            <span>До кого</span>
+            <Select
+              ref={destination}
+              value={targetNow}
+              disabled={off || others.length === 0}
+              onChange={(e) => setTarget(e.target.value)}
+            >
+              {others.length === 0 && <option value="">Більше нікого немає</option>}
+              {others.map((p) => (
+                <option key={p} value={p}>
+                  {p}
+                </option>
+              ))}
+            </Select>
+          </label>
+        ) : (
+          <fieldset className={FIELD}>
+            <legend className="sr-only">Координати</legend>
+            <span aria-hidden>Куди</span>
+            <div className="grid grid-cols-3 gap-1.5">
+              {(['x', 'y', 'z'] as const).map((axis, i) => (
+                <Input
+                  key={axis}
+                  ref={i === 0 ? destination : undefined}
+                  aria-label={axis}
+                  placeholder={axis}
+                  value={coords[i]}
+                  disabled={off}
+                  aria-invalid={error ? true : undefined}
+                  autoComplete="off"
+                  onChange={(e) => {
+                    const next = [...coords] as [string, string, string];
+                    next[i] = e.target.value;
+                    setCoords(next);
+                    setError(null);
+                  }}
+                  className="px-2"
+                />
+              ))}
+            </div>
+          </fieldset>
+        )}
+        {error && (
+          <p role="alert" className="text-bad">
+            {error}
+          </p>
+        )}
+        <Button type="submit" variant="primary" disabled={!canSend} className="mt-1">
+          Телепортувати
+        </Button>
+      </form>
+    </Window>
   );
 }

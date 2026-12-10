@@ -7,24 +7,6 @@
   --on-ac: var(--bg);
   --ac-soft: color-mix(in srgb, var(--ac) 18%, transparent);
   --console: var(--bg2);
-
-  /* TEMPORARY v1 aliases so old pages keep building; removed in Task 8. */
-  --raise: var(--s0);
-  --raise-2: var(--s1);
-  --wire: var(--line);
-  --text: var(--tx);
-  --mute: var(--mut);
-  --lamp: var(--ac);
-  --moss: var(--ok);
-  --red: var(--bad);
-  --control: var(--s1);
-  --control-hover: var(--line);
-  --lamp-hover: color-mix(in srgb, var(--ac) 85%, var(--tx));
-  --on-lamp: var(--on-ac);
-  --red-text: var(--bad);
-  --hub-line: var(--line);
-  --console-text: var(--sub);
-  --console-dim: var(--mut);
 }
 
 html {

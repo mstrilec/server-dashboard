@@ -9,6 +9,7 @@ beforeEach(() => {
 
 afterEach(() => {
   cleanup();
+  document.documentElement.removeAttribute('style');
   vi.unstubAllGlobals();
   vi.restoreAllMocks();
   vi.useRealTimers();

@@ -4,6 +4,7 @@ import { StatusDot } from '../../components/glass/StatusDot';
 import { Window } from '../../components/glass/Window';
 import { formatUptime } from '../../lib/format';
 import { useNow } from '../../lib/time';
+import { avatarTone } from '../minecraft/avatar';
 import { McActions } from '../minecraft/McActions';
 import { useMcAction } from '../minecraft/useMcAction';
 
@@ -24,15 +25,6 @@ const STATUS_TONE: Record<McState['status'], 'ok' | 'warn' | 'bad' | 'off'> = {
   starting: 'warn',
   running: 'ok',
 };
-
-const AVATAR_TONES = ['ac', 'ok', 'warn', 'info', 'c2'] as const;
-
-/** The same nick always gets the same colour. */
-export function avatarTone(nick: string): (typeof AVATAR_TONES)[number] {
-  let h = 0;
-  for (const ch of nick) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
-  return AVATAR_TONES[h % AVATAR_TONES.length]!;
-}
 
 function StatusLine({ mc }: { mc: McState }) {
   const now = useNow(30_000);

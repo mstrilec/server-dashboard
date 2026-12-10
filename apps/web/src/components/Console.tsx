@@ -31,17 +31,26 @@ export function classifyLine(line: string): LineKind {
   return null;
 }
 
+/** Theme colours as #hex (from the CSS variables); an empty string writes no colour. */
 export interface ConsolePalette {
-  lamp: string;
-  /** Text on a lamp-coloured background (search matches). */
-  onLamp: string;
-  moss: string;
-  red: string;
+  /** [Панель] echo; also the background of search matches. */
+  ac: string;
+  /** Text on an accent background (search matches). */
+  onAc: string;
+  /** «joined the game». */
+  ok: string;
+  warn: string;
+  bad: string;
+  /** Timestamps. */
   dim: string;
 }
 
+const HEX = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i;
+
 function sgr(hex: string): string {
-  const v = hex.trim().replace('#', '');
+  const h = hex.trim();
+  if (!HEX.test(h)) return '';
+  const v = h.slice(1);
   const n = parseInt(v.length === 3 ? [...v].map((c) => c + c).join('') : v, 16);
   return `\x1b[38;2;${(n >> 16) & 255};${(n >> 8) & 255};${n & 255}m`;
 }
@@ -68,7 +77,7 @@ export function matchesQuery(line: string, query: string): boolean {
   return pattern !== null && pattern.test(line.replace(RAW_CONTROL, ''));
 }
 
-/** `text` at `offset` in the line, as terminal text; the parts inside `ranges` get the lamp background. */
+/** `text` at `offset` in the line, as terminal text; the parts inside `ranges` get the accent background. */
 function paint(
   text: string,
   offset: number,
@@ -78,17 +87,23 @@ function paint(
 ): string {
   let out = '';
   let at = 0;
+  const color = fg ? sgr(fg) : '';
   const plain = (to: number) => {
     const part = text.slice(at, to);
-    if (part) out += fg ? `${sgr(fg)}${part}${RESET_FG}` : part;
+    if (part) out += color ? `${color}${part}${RESET_FG}` : part;
     at = to;
   };
+  const markBg = sgrBg(palette.ac);
+  const markFg = sgr(palette.onAc);
   for (const [from, to] of ranges) {
     const a = Math.max(from - offset, 0);
     const b = Math.min(to - offset, text.length);
     if (b <= a) continue;
     plain(a);
-    out += `${sgrBg(palette.lamp)}${sgr(palette.onLamp)}${text.slice(a, b)}${RESET_FG}${RESET_BG}`;
+    out +=
+      markBg || markFg
+        ? `${markBg}${markFg}${text.slice(a, b)}${RESET_FG}${RESET_BG}`
+        : text.slice(a, b);
     at = b;
   }
   plain(text.length);
@@ -98,7 +113,7 @@ function paint(
 /**
  * A log line as terminal text: stray control characters dropped (the server
  * already strips colour codes), the timestamp dimmed, the rest coloured by kind.
- * Matches of `query` (any case) are painted on a lamp background; only text of
+ * Matches of `query` (any case) are painted on the accent; only text of
  * the line itself is ever written, so the query cannot inject escape codes.
  */
 export function colorizeLine(line: string, palette: ConsolePalette, query = ''): string {
@@ -107,13 +122,15 @@ export function colorizeLine(line: string, palette: ConsolePalette, query = ''):
   const rest = clean.slice(stamp.length);
   const kind = classifyLine(clean);
   const color =
-    kind === 'panel' || kind === 'warn'
-      ? palette.lamp
-      : kind === 'error'
-        ? palette.red
-        : kind === 'join'
-          ? palette.moss
-          : null;
+    kind === 'panel'
+      ? palette.ac
+      : kind === 'warn'
+        ? palette.warn
+        : kind === 'error'
+          ? palette.bad
+          : kind === 'join'
+            ? palette.ok
+            : null;
   const pattern = queryPattern(query);
   const ranges = pattern
     ? [...clean.matchAll(pattern)].map((m): [number, number] => [m.index, m.index + m[0].length])
@@ -152,27 +169,40 @@ const FONT_FAMILY = "'JetBrains Mono', ui-monospace, monospace";
 const FONT_SIZE = 12.5;
 const HIDE_CURSOR = '\x1b[?25l';
 
-function cssVar(style: CSSStyleDeclaration, name: string, fallback: string): string {
-  return style.getPropertyValue(name).trim() || fallback;
+const THEME_EVENT = 'strlts:theme';
+
+/** The current value of a theme variable on <html> ('' if unset). */
+export function themeVar(name: string): string {
+  return getComputedStyle(document.documentElement).getPropertyValue(name).trim();
 }
 
-function readTokens() {
-  const s = getComputedStyle(document.documentElement);
+/** A colour xterm can parse itself; color-mix() and the like it cannot. */
+const PLAIN_COLOR = /^(#[0-9a-f]{3,8}|rgba?\([^()]*\))$/i;
+
+/** --ac-soft for the selection. It is a color-mix() (18 % accent): spell that as #rrggbbaa. */
+function selection(ac: string): string | undefined {
+  const soft = themeVar('--ac-soft');
+  if (PLAIN_COLOR.test(soft)) return soft;
+  return /^#[0-9a-f]{6}$/i.test(ac) ? `${ac}2e` : undefined;
+}
+
+/** Palette for line colours and the xterm theme, read from the current theme variables. */
+function readTokens(): { palette: ConsolePalette; theme: ITheme } {
   const palette: ConsolePalette = {
-    lamp: cssVar(s, '--lamp', '#F0B23E'),
-    onLamp: cssVar(s, '--on-lamp', '#2A1E05'),
-    moss: cssVar(s, '--moss', '#6FA35B'),
-    // --red itself is too dark for 12px text on the console background.
-    red: cssVar(s, '--red-text', '#E58A77'),
-    dim: cssVar(s, '--console-dim', '#5E6A80'),
+    ac: themeVar('--ac'),
+    onAc: themeVar('--on-ac'),
+    ok: themeVar('--ok'),
+    warn: themeVar('--warn'),
+    bad: themeVar('--bad'),
+    dim: themeVar('--mut'),
   };
+  // Unset keys keep xterm's defaults instead of a parse warning.
   const theme: ITheme = {
-    background: cssVar(s, '--console', '#121823'),
-    foreground: cssVar(s, '--console-text', '#B9C2D3'),
-    cursor: 'transparent',
-    cursorAccent: 'transparent',
-    selectionBackground: palette.lamp,
-    selectionForeground: cssVar(s, '--on-lamp', '#2A1E05'),
+    background: themeVar('--bg2') || undefined,
+    foreground: themeVar('--tx') || undefined,
+    cursor: palette.ac || undefined,
+    cursorAccent: themeVar('--bg2') || undefined,
+    selectionBackground: selection(palette.ac),
   };
   return { palette, theme };
 }
@@ -198,6 +228,7 @@ export function Console({
   const written = useRef<string[]>([]);
   const empty = useRef(true);
   const marked = useRef('');
+  const paintedWith = useRef<ConsolePalette | null>(null);
 
   useEffect(() => {
     const el = host.current;
@@ -235,8 +266,17 @@ export function Console({
       observer.observe(el);
       written.current = [];
       empty.current = true;
+      paintedWith.current = palette;
       setTerm({ terminal, palette });
+      // New theme: xterm takes new colours; the lines are repainted with the new palette.
+      const retheme = () => {
+        const next = readTokens();
+        terminal.options.theme = next.theme;
+        setTerm({ terminal, palette: next.palette });
+      };
+      window.addEventListener(THEME_EVENT, retheme);
       cleanup = () => {
+        window.removeEventListener(THEME_EVENT, retheme);
         observer.disconnect();
         terminal.dispose();
       };
@@ -261,13 +301,14 @@ export function Console({
   useEffect(() => {
     if (!term) return;
     const { terminal, palette } = term;
-    // A new search text repaints every line, even when the lines themselves are the same.
-    const repaint = marked.current !== highlight;
+    // A new search text or theme repaints every line, even when the lines themselves are the same.
+    const repaint = marked.current !== highlight || paintedWith.current !== palette;
     const delta = logDelta(written.current, lines);
     const reset = delta.reset || repaint;
     const added = repaint ? lines : delta.added;
     if (!follow && !reset) return;
     marked.current = highlight;
+    paintedWith.current = palette;
     if (reset) {
       terminal.reset();
       terminal.write(HIDE_CURSOR);
@@ -290,7 +331,7 @@ export function Console({
     <div
       role="log"
       aria-label={label}
-      className={cn('min-h-0 overflow-hidden rounded-md bg-console py-3 pl-3.5', className)}
+      className={cn('min-h-0 overflow-hidden rounded-md bg-bg2 py-3 pl-3.5', className)}
     >
       <div ref={host} className="h-full w-full" />
     </div>

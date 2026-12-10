@@ -9,7 +9,7 @@ import { SocketContext, useChannelError } from '../src/lib/ws';
 import { ContainersPage } from '../src/pages/containers/ContainersPage';
 import { groupContainers } from '../src/pages/containers/groups';
 import { LogsPage } from '../src/pages/logs/LogsPage';
-import { fakeSocketClient, jsonResponse, renderWithProviders } from './utils';
+import { fakeSocketClient, jsonResponse, renderWithProviders, setThemeVars } from './utils';
 
 // jsdom cannot run xterm: a fake terminal records what the console writes.
 const terminals = vi.hoisted(() => [] as Array<{ out: string; resets: number; scrolls: number }>);
@@ -43,6 +43,7 @@ vi.mock('@xterm/addon-fit', () => ({
 
 beforeEach(() => {
   terminals.length = 0;
+  setThemeVars('catppuccin');
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -130,12 +131,15 @@ describe('groupContainers', () => {
 describe('ContainersPage', () => {
   const page = <ContainersPage />;
 
-  it('groups containers by project with «Окремі контейнери» last', () => {
+  it('shows one window per project, «інші» last, with the running count', () => {
     mockApi();
     setup(page, '/containers');
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual(['alpha1 з 1', 'pokedrop2 з 3', 'Окремі контейнери1 з 1']);
-    const pokedrop = screen.getByRole('region', { name: /pokedrop/ });
+    expect(headings).toEqual(['alpha', 'pokedrop', 'інші']);
+    const pokedrop = screen.getByRole('region', { name: 'pokedrop' });
+    expect(pokedrop).toHaveClass('glass-window');
+    expect(within(pokedrop).getByText('2 з 3')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'інші' })).getByText('zabbix')).toBeVisible();
     expect(within(pokedrop).getByText('Exited (0) 2 days ago')).toBeInTheDocument();
     expect(within(pokedrop).getByText('1.5 GB')).toBeInTheDocument();
   });
@@ -256,7 +260,7 @@ describe('LogsPage', () => {
     setup(logsRoutes, '/logs');
     const select = screen.getByRole('combobox', { name: 'Контейнер' });
     const groups = [...select.querySelectorAll('optgroup')].map((g) => g.label);
-    expect(groups).toEqual(['alpha', 'pokedrop', 'Окремі контейнери']);
+    expect(groups).toEqual(['alpha', 'pokedrop', 'інші']);
     expect(
       within(select)
         .getAllByRole('option')
@@ -328,8 +332,8 @@ describe('LogsPage', () => {
     expect(out()).not.toContain('idle');
     expect(out()).toContain('ERROR');
     expect(out()).toContain('an ');
-    // matches sit on the lamp background
-    expect(out()).toContain('\x1b[48;2;240;178;62m');
+    // matches sit on the accent background (catppuccin --ac #cba6f7)
+    expect(out()).toContain('\x1b[48;2;203;166;247m');
   });
 
   it('clearing the search restores the live view', async () => {
@@ -348,7 +352,8 @@ describe('LogsPage', () => {
     expect(out()).not.toContain('start ok');
     await userEvent.clear(search);
     expect(out()).toBe(live);
-    expect(live).toContain('[38;2;229;138;119m');
+    // ERROR in --bad (catppuccin #f38ba8)
+    expect(live).toContain('\x1b[38;2;243;139;168m');
     expect(screen.queryByText(/Збігів/)).not.toBeInTheDocument();
   });
 
@@ -375,10 +380,11 @@ describe('LogsPage', () => {
 
 describe('colorizeLine with a search', () => {
   const palette = {
-    lamp: '#F0B23E',
-    onLamp: '#2A1E05',
-    moss: '#6FA35B',
-    red: '#E58A77',
+    ac: '#F0B23E',
+    onAc: '#2A1E05',
+    ok: '#6FA35B',
+    warn: '#E0AF68',
+    bad: '#E58A77',
     dim: '#5E6A80',
   };
   const MARK = '\x1b[48;2;240;178;62m\x1b[38;2;42;30;5m';

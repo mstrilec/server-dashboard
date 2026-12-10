@@ -1,6 +1,7 @@
 import type { ContainerSummary } from '@sd/shared';
 
-export const STANDALONE = 'Окремі контейнери';
+/** Window title for containers outside any Compose project. */
+export const STANDALONE = 'інші';
 
 export const label = (c: ContainerSummary) => c.service ?? c.name;
 const byLabel = (a: ContainerSummary, b: ContainerSummary) =>

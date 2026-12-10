@@ -1,28 +1,14 @@
 import type { CommandResult, Player } from '@sd/shared';
 import { useState } from 'react';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
+import { Window } from '../../components/glass/Window';
 import { useToast } from '../../components/Toast';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { api } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatDimension } from '../../lib/format';
-
-/** Five tones from the palette, softened so they read as names, not as states. */
-const AVATAR_TONES = [
-  'color-mix(in srgb, var(--moss) 80%, var(--text))',
-  'color-mix(in srgb, var(--lamp) 75%, var(--mute))',
-  'color-mix(in srgb, var(--red-text) 80%, var(--mute))',
-  'var(--console-text)',
-  'color-mix(in srgb, var(--moss) 50%, var(--lamp))',
-] as const;
-
-/** Same nick → same tone, on every device. */
-export function avatarTone(nick: string): string {
-  let h = 0;
-  for (let i = 0; i < nick.length; i++) h = (h * 31 + nick.charCodeAt(i)) >>> 0;
-  return AVATAR_TONES[h % AVATAR_TONES.length]!;
-}
+import { avatarTone } from './avatar';
 
 function where(p: Player): string {
   const dim = p.dimension ? formatDimension(p.dimension) : null;
@@ -98,7 +84,7 @@ function PlayerActions({
         onConfirm={kick}
       >
         <label className="flex flex-col gap-1.5 text-[13px]">
-          <span className="text-mute">Причина (необов&apos;язково)</span>
+          <span className="text-sub">Причина (необов&apos;язково)</span>
           <Input
             value={reason}
             maxLength={100}
@@ -118,25 +104,32 @@ export function PlayersList({
   max,
   disabled,
   onTeleport,
+  index,
+  className,
 }: {
   players: Player[];
   online: number;
   max: number | null;
   disabled: boolean;
   onTeleport: (nick: string) => void;
+  index?: number;
+  className?: string;
 }) {
   const [open, setOpen] = useState<string | null>(null);
 
   return (
-    <section aria-labelledby="mc-players" className="rounded-xl bg-raise p-4">
-      <h2 id="mc-players" className="mb-3 flex justify-between text-sm font-semibold">
-        Онлайн{' '}
-        <span className="font-normal text-mute tabular-nums">
+    <Window
+      title="гравці"
+      actions={
+        <span className="text-[12px] text-mut tabular-nums">
           {max === null ? online : `${online} з ${max}`}
         </span>
-      </h2>
+      }
+      index={index}
+      className={className}
+    >
       {players.length === 0 ? (
-        <p className="px-2 pb-1 text-[13px] text-mute">Нікого немає онлайн</p>
+        <p className="px-2 pb-1 text-[13px] text-sub">Нікого немає онлайн</p>
       ) : (
         <ul className="flex flex-col gap-0.5">
           {players.map((p) => {
@@ -147,7 +140,7 @@ export function PlayersList({
                 className={cn(
                   'grid grid-cols-[30px_minmax(0,1fr)_auto] items-center gap-x-2.5 rounded-md p-2',
                   'transition-colors duration-150',
-                  expanded ? 'bg-raise-2' : 'hover:bg-raise-2/60',
+                  expanded ? 'bg-s0' : 'hover:bg-s0/60',
                 )}
               >
                 <button
@@ -158,8 +151,8 @@ export function PlayersList({
                 >
                   <span
                     aria-hidden
-                    className="grid size-[30px] place-items-center rounded-sm font-display text-[13px] font-bold text-bg"
-                    style={{ background: avatarTone(p.name) }}
+                    className="grid size-[30px] place-items-center rounded-[7px] text-[13px] font-bold text-bg"
+                    style={{ background: `var(--${avatarTone(p.name)})` }}
                   >
                     {p.name.charAt(0).toUpperCase()}
                   </span>
@@ -169,15 +162,13 @@ export function PlayersList({
                       {p.op && (
                         <>
                           {' '}
-                          <span className="ml-0.5 text-[11px] font-medium text-lamp">op</span>
+                          <span className="ml-0.5 text-[11px] font-medium text-ac">op</span>
                         </>
                       )}
                     </span>
-                    <span className="block truncate text-xs text-mute tabular-nums">
-                      {where(p)}
-                    </span>
+                    <span className="block truncate text-xs text-sub tabular-nums">{where(p)}</span>
                   </span>
-                  <span aria-hidden className="text-lg tracking-[1px] text-mute">
+                  <span aria-hidden className="text-lg tracking-[1px] text-mut">
                     ···
                   </span>
                 </button>
@@ -193,6 +184,6 @@ export function PlayersList({
           })}
         </ul>
       )}
-    </section>
+    </Window>
   );
 }

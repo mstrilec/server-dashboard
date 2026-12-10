@@ -62,13 +62,13 @@ export function CommandInput({ disabled }: { disabled: boolean }) {
     >
       <label
         className={cn(
-          'flex items-center gap-2 rounded-md border bg-console px-3.5 font-mono text-[12.5px]',
+          'flex items-center gap-2 rounded-md border bg-bg2 px-3.5 font-mono text-[12.5px]',
           'has-[input:focus-visible]:outline-2 has-[input:focus-visible]:outline-offset-2',
-          'has-[input:focus-visible]:outline-lamp has-[input:disabled]:opacity-50',
-          error ? 'border-red' : 'border-transparent',
+          'has-[input:focus-visible]:outline-ac has-[input:disabled]:opacity-50',
+          error ? 'border-bad' : 'border-transparent',
         )}
       >
-        <span aria-hidden className="text-console-dim select-none">
+        <span aria-hidden className="text-ac select-none">
           ›
         </span>
         <span className="sr-only">Команда</span>
@@ -91,11 +91,11 @@ export function CommandInput({ disabled }: { disabled: boolean }) {
           enterKeyHint="send"
           aria-invalid={error ? true : undefined}
           aria-describedby={error ? 'mc-command-error' : undefined}
-          className="h-[38px] min-w-0 flex-1 bg-transparent text-console-text outline-none placeholder:text-console-dim touch:h-11"
+          className="h-[38px] min-w-0 flex-1 bg-transparent text-tx outline-none placeholder:text-mut touch:h-11"
         />
       </label>
       {error && (
-        <p id="mc-command-error" role="alert" className="text-[13px] text-red-text">
+        <p id="mc-command-error" role="alert" className="text-[13px] text-bad">
           {error}
         </p>
       )}

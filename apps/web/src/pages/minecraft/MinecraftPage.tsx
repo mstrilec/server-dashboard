@@ -2,6 +2,8 @@ import { DOCKER_UNAVAILABLE_MESSAGE, type McState } from '@sd/shared';
 import { useState } from 'react';
 import { Console } from '../../components/Console';
 import { ErrorNotice } from '../../components/ErrorNotice';
+import { Window } from '../../components/glass/Window';
+import { cn } from '../../lib/cn';
 import { useIsDesktop, useMediaQuery } from '../../lib/use-media-query';
 import { useChannel, useLogLines } from '../../lib/ws';
 import { CommandInput } from './CommandInput';
@@ -15,15 +17,15 @@ const LOG_LINES = 5000;
 
 function NotCreated() {
   return (
-    <div className="flex flex-col gap-3 rounded-md bg-console px-3.5 py-3 text-[13px] text-console-text">
+    <div className="flex flex-col gap-3 rounded-md bg-bg2 px-3.5 py-3 text-[13px] text-sub">
       <p>
         Без контейнера панель не може запустити сервер. Створи його один раз на сервері, далі запуск
         і зупинка будуть тут:
       </p>
-      <pre className="font-mono text-[12.5px] break-all whitespace-pre-wrap text-lamp">
+      <pre className="font-mono text-[12.5px] break-all whitespace-pre-wrap text-ac">
         cd ~/server-dashboard/deploy/minecraft && docker compose up -d
       </pre>
-      <p className="text-console-dim">Зупиняй через панель або docker compose stop, а не down.</p>
+      <p className="text-mut">Зупиняй через панель або docker compose stop, а не down.</p>
     </div>
   );
 }
@@ -33,6 +35,13 @@ const RCON_HINT: Record<NonNullable<McState['rconProblem']>, string> = {
   slow: 'Сервер стартує вже понад 5 хвилин, а RCON не відповідає. Перевір enable-rcon і rcon.port у server.properties або журнал контейнера',
 };
 
+/**
+ * From 1024 px a 12-column grid:
+ *   row 1     state (1–8)           | players (9–12, rows 1–2)
+ *   rows 2–3  console (1–8)         | teleport (9–12, row 3)
+ * The world and restart-schedule windows (later tasks) take the next rows of the right column.
+ * Narrower, one column in DOM order: state, players, console, teleport.
+ */
 export function MinecraftPage() {
   const desktop = useIsDesktop();
   const wide = useMediaQuery('(min-width: 1024px)');
@@ -44,9 +53,11 @@ export function MinecraftPage() {
 
   const running = mc?.status === 'running';
   const players = mc?.players ?? [];
+  const consoleHeight = wide ? 'h-[460px]' : desktop ? 'h-[420px]' : 'h-[min(380px,52dvh)]';
 
   const consoleArea = !mc ? (
-    <p className="py-2 text-[13px] text-mute">Чекаю на стан сервера…</p>
+    // Same size as the console, so the page does not jump when the state arrives.
+    <div className={cn('rounded-md bg-bg2', consoleHeight)} />
   ) : mc.status === 'unknown' ? (
     <ErrorNotice>{DOCKER_UNAVAILABLE_MESSAGE}</ErrorNotice>
   ) : mc.status === 'missing' ? (
@@ -54,16 +65,21 @@ export function MinecraftPage() {
   ) : (
     <>
       {mc.rconProblem && <ErrorNotice>{RCON_HINT[mc.rconProblem]}</ErrorNotice>}
-      <Console
-        lines={lines}
-        className={wide ? 'flex-1' : desktop ? 'h-[420px]' : 'h-[min(380px,52dvh)]'}
-      />
+      <Console lines={lines} className={consoleHeight} />
       <CommandInput disabled={!running} />
     </>
   );
 
-  const side = (
-    <>
+  return (
+    <div className="flex flex-col gap-4 px-4 py-4 lg:grid lg:grid-cols-12 lg:items-start lg:gap-[22px] lg:px-6 lg:py-6">
+      <h1 className="sr-only">Minecraft</h1>
+      <Window title="all the mods 10" index={1} className="lg:col-span-8 lg:row-start-1">
+        {mc ? (
+          <McHeader mc={mc} pending={pending} onAction={act} phone={!desktop} />
+        ) : (
+          <p className="text-[13px] text-sub">Чекаю на стан сервера…</p>
+        )}
+      </Window>
       <PlayersList
         players={players}
         online={mc?.online ?? 0}
@@ -73,45 +89,21 @@ export function MinecraftPage() {
           setTpWho(nick);
           setFocusRequest((n) => n + 1);
         }}
+        index={2}
+        className="lg:col-span-4 lg:col-start-9 lg:row-span-2 lg:row-start-1"
       />
+      <Window title="консоль" index={3} className="lg:col-span-8 lg:row-span-2 lg:row-start-2">
+        <div className="flex flex-col gap-3">{consoleArea}</div>
+      </Window>
       <TeleportForm
         players={players.map((p) => p.name)}
         who={tpWho}
         onWhoChange={setTpWho}
         focusRequest={focusRequest}
         disabled={!running}
+        index={4}
+        className="lg:col-span-4 lg:col-start-9 lg:row-start-3"
       />
-    </>
-  );
-
-  const header = mc && <McHeader mc={mc} pending={pending} onAction={act} phone={!desktop} />;
-
-  if (!desktop) {
-    return (
-      <div className="flex flex-col gap-4 px-4 pt-1 pb-6">
-        {header ?? (
-          <h1 className="font-display text-[22px] leading-tight font-bold">All the Mods</h1>
-        )}
-        {consoleArea}
-        {side}
-      </div>
-    );
-  }
-
-  return (
-    <div className="flex flex-col gap-[18px] px-[26px] py-5 lg:grid lg:h-[calc(100dvh-56px)] lg:grid-cols-[minmax(0,1fr)_340px]">
-      <section
-        aria-label="Сервер"
-        className="flex min-h-0 min-w-0 flex-col gap-3 rounded-xl bg-raise p-[18px]"
-      >
-        {header ?? (
-          <h1 className="font-display text-[22px] leading-tight font-bold">All the Mods</h1>
-        )}
-        {consoleArea}
-      </section>
-      <div className="grid min-h-0 grid-cols-2 items-start gap-3.5 lg:flex lg:flex-col lg:items-stretch lg:overflow-y-auto">
-        {side}
-      </div>
     </div>
   );
 }

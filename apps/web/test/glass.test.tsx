@@ -40,6 +40,11 @@ describe('glass primitives', () => {
     expect(win?.style.animationDelay).toBe('180ms');
   });
 
+  it('Window with a title is a region named by it', () => {
+    render(<Window title="консоль">x</Window>);
+    expect(screen.getByRole('region', { name: 'консоль' })).toHaveClass('glass-window');
+  });
+
   it('Window without index sets no delay', () => {
     const { container } = render(<Window>x</Window>);
     expect(container.querySelector('section')?.style.animationDelay).toBe('');

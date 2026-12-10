@@ -24,27 +24,7 @@
   --color-glass: var(--glass);
   --color-transparent: transparent;
 
-  /* TEMPORARY v1 aliases; removed in Task 8. */
-  --color-raise: var(--s0);
-  --color-raise-2: var(--s1);
-  --color-wire: var(--line);
-  --color-text: var(--tx);
-  --color-mute: var(--mut);
-  --color-lamp: var(--ac);
-  --color-moss: var(--ok);
-  --color-red: var(--bad);
-  --color-control: var(--s1);
-  --color-control-hover: var(--line);
-  --color-lamp-hover: var(--lamp-hover);
-  --color-on-lamp: var(--on-ac);
-  --color-red-text: var(--bad);
-  --color-hub-line: var(--line);
-  --color-console: var(--console);
-  --color-console-text: var(--sub);
-  --color-console-dim: var(--mut);
-
   --font-sans: 'JetBrains Mono', ui-monospace, monospace;
-  --font-display: 'JetBrains Mono', ui-monospace, monospace;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
   /* Radii by hierarchy: small controls 6, buttons 8, nodes 10, large panels 12. */
