@@ -1,6 +1,7 @@
 import type { ContainerSummary } from '@sd/shared';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ContainerNotFoundError } from '../../src/docker/containers.js';
+import { DockerUnavailableError } from '../../src/docker/errors.js';
 import { InvalidInputError } from '../../src/minecraft/commands.js';
 import {
   McNotCreatedError,
@@ -241,7 +242,8 @@ describe('McService failure logging', () => {
     t.rcon = () => 'There are 0 of a max of 20 players online: ';
     expect((await mc.refresh()).status).toBe('running');
     t.rcon = refuse;
-    await mc.refresh();
+    for (let i = 0; i < 3; i++) await mc.refresh(); // lag tolerance, then `starting`
+    expect(mc.state().status).toBe('starting');
     await vi.advanceTimersByTimeAsync(6 * 60_000);
     await mc.refresh();
     expect(logger.warn).toHaveBeenCalledTimes(2);
@@ -256,11 +258,163 @@ describe('McService hung docker', () => {
     expect((await mc.refresh()).status).toBe('running');
     containers.findByKind.mockImplementationOnce(() => new Promise(() => undefined));
     const hung = mc.refresh();
-    await vi.advanceTimersByTimeAsync(15_001);
+    await vi.advanceTimersByTimeAsync(30_001);
     expect((await hung).status).toBe('running');
     expect(logger.warn).toHaveBeenCalledTimes(1);
     containers.findByKind.mockResolvedValueOnce(null);
     expect((await mc.refresh()).status).toBe('missing');
+  });
+});
+
+describe('McService rconProblem hint', () => {
+  it('auth on AUTH_FAILED while starting, null once RCON answers', async () => {
+    const t = {
+      rcon: (() => {
+        throw Object.assign(new Error('wrong password'), { code: 'AUTH_FAILED' });
+      }) as Handler,
+    };
+    const { mc } = setup({ rcon: (c) => t.rcon(c) });
+    expect(await mc.refresh()).toMatchObject({ status: 'starting', rconProblem: 'auth' });
+    t.rcon = () => 'There are 0 of a max of 20 players online: ';
+    expect(await mc.refresh()).toMatchObject({ status: 'running', rconProblem: null });
+  });
+
+  it('plain refusal: no hint for 5 minutes, then slow', async () => {
+    vi.useFakeTimers();
+    const { mc } = setup({ rcon: refuse });
+    expect((await mc.refresh()).rconProblem).toBeNull();
+    await vi.advanceTimersByTimeAsync(4 * 60_000);
+    expect((await mc.refresh()).rconProblem).toBeNull();
+    await vi.advanceTimersByTimeAsync(2 * 60_000);
+    expect(await mc.refresh()).toMatchObject({ status: 'starting', rconProblem: 'slow' });
+  });
+
+  it('a stopped server has no hint', async () => {
+    const { mc } = setup({ container: container({ state: 'exited', exitCode: 0 }) });
+    expect((await mc.refresh()).rconProblem).toBeNull();
+  });
+});
+
+describe('McService without Docker', () => {
+  it('starts as unknown, never missing, until a lookup succeeds', async () => {
+    const { mc, containers } = setup({ container: null });
+    expect(mc.state().status).toBe('unknown');
+    containers.findByKind.mockRejectedValueOnce(new Error('hiccup'));
+    expect((await mc.refresh()).status).toBe('unknown');
+    containers.findByKind.mockRejectedValueOnce(new DockerUnavailableError());
+    expect((await mc.refresh()).status).toBe('unknown');
+    expect((await mc.refresh()).status).toBe('missing');
+  });
+
+  it('a running server turns unknown when Docker becomes unreachable, and back', async () => {
+    const { mc, containers } = setup();
+    expect((await mc.refresh()).status).toBe('running');
+    containers.findByKind.mockRejectedValueOnce(new DockerUnavailableError());
+    expect(await mc.refresh()).toMatchObject({ status: 'unknown', containerId: null });
+    expect((await mc.refresh()).status).toBe('running');
+  });
+
+  it('commands and actions fail with DockerUnavailableError -> 503', async () => {
+    const s = setup();
+    s.containers.findByKind.mockRejectedValue(new DockerUnavailableError());
+    await expect(s.mc.op('Oleh')).rejects.toBeInstanceOf(DockerUnavailableError);
+    await expect(s.mc.start()).rejects.toBeInstanceOf(DockerUnavailableError);
+    const { app, headers } = await buildLoggedInApp({ minecraft: s.mc });
+    for (const url of ['/api/minecraft/start', '/api/minecraft/players/Oleh/op']) {
+      const res = await app.inject({ method: 'POST', url, headers, payload: {} });
+      expect(res.statusCode).toBe(503);
+      expect(res.json()).toEqual({
+        error: 'docker_unavailable',
+        message:
+          "Немає зв'язку з Docker (socket-proxy). Перевір: docker compose -f deploy/compose.yml ps",
+      });
+    }
+    const get = await app.inject({ method: 'GET', url: '/api/minecraft', headers });
+    expect(get.json().status).toBe('unknown');
+    await app.close();
+  });
+});
+
+describe('McService under lag', () => {
+  const answering: Handler = (cmd) => {
+    if (cmd === 'list') return 'There are 1 of a max of 20 players online: Oleh';
+    if (cmd === 'data get entity Oleh Pos')
+      return 'Oleh has the following entity data: [1d, 2d, 3d]';
+    if (cmd === 'data get entity Oleh Dimension')
+      return 'Oleh has the following entity data: "minecraft:overworld"';
+    if (cmd === 'neoforge tps') return 'Overall: Mean tick time: 10.0 ms. Mean TPS: 20.0';
+    return '';
+  };
+
+  it('keeps running with the last data until 3 consecutive probes fail', async () => {
+    const t = { rcon: answering };
+    const { mc } = setup({ rcon: (c) => t.rcon(c) });
+    const good = await mc.refresh();
+    expect(good.status).toBe('running');
+    t.rcon = () => {
+      throw new Error('Timeout for packet id 7');
+    };
+    for (let i = 0; i < 2; i++) {
+      const s = await mc.refresh();
+      expect(s.status).toBe('running');
+      expect(s.players).toEqual(good.players);
+      expect(s.tps).toBe(20);
+    }
+    expect((await mc.refresh()).status).toBe('starting');
+    t.rcon = answering;
+    expect((await mc.refresh()).status).toBe('running');
+    t.rcon = refuse;
+    expect((await mc.refresh()).status).toBe('running'); // the counter was reset
+  });
+
+  it('a new container run gets no lag tolerance', async () => {
+    const t = { rcon: answering };
+    const { mc, state } = setup({ rcon: (c) => t.rcon(c) });
+    expect((await mc.refresh()).status).toBe('running');
+    state.container = container({ startedAt: '2026-12-09T12:00:00Z' });
+    t.rcon = refuse;
+    expect((await mc.refresh()).status).toBe('starting');
+  });
+
+  it('skips per-player queries past the deadline, keeping the last known values', async () => {
+    vi.useFakeTimers();
+    const t = { slowTps: false };
+    const { mc, sent } = setup({
+      rcon: async (cmd) => {
+        if (cmd === 'neoforge tps' && t.slowTps) {
+          await new Promise((r) => setTimeout(r, 16_000));
+        }
+        return answering(cmd);
+      },
+    });
+    const first = await mc.refresh();
+    expect(first.players[0]?.pos).toEqual({ x: 1, y: 2, z: 3 });
+    t.slowTps = true;
+    sent.length = 0;
+    const p = mc.refresh();
+    await vi.advanceTimersByTimeAsync(16_001);
+    const s = await p;
+    expect(sent).toEqual(['list', 'neoforge tps']);
+    expect(s.players[0]).toEqual(first.players[0]);
+  });
+
+  it('an abandoned poll (hard timeout) issues no further RCON commands', async () => {
+    vi.useFakeTimers();
+    const t = { hang: false };
+    const { mc, sent } = setup({
+      rcon: async (cmd) => {
+        if (cmd === 'list' && t.hang) await new Promise((r) => setTimeout(r, 40_000));
+        return answering(cmd);
+      },
+    });
+    expect((await mc.refresh()).status).toBe('running');
+    t.hang = true;
+    sent.length = 0;
+    const p = mc.refresh();
+    await vi.advanceTimersByTimeAsync(30_001);
+    expect((await p).status).toBe('running'); // timed out: last state kept
+    await vi.advanceTimersByTimeAsync(10_000); // the hung `list` finally answers
+    expect(sent).toEqual(['list']);
   });
 });
 

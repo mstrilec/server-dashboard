@@ -340,6 +340,45 @@ describe('session', () => {
     const res = await a.inject({ method: 'GET', url: '/api/health' });
     expect(res.statusCode).toBe(204);
   });
+
+  it('/api/health stays out of the request log; other routes are logged', async () => {
+    const lines: string[] = [];
+    const stream = new Writable({
+      write(chunk, _enc, cb) {
+        lines.push(String(chunk));
+        cb();
+      },
+    });
+    const a = await app({ logger: { level: 'info', stream } });
+    await a.inject({ method: 'GET', url: '/api/health' });
+    expect(lines.join('')).not.toContain('/api/health');
+    await a.inject({ method: 'GET', url: '/api/auth/me' });
+    expect(lines.join('')).toContain('/api/auth/me');
+  });
+});
+
+describe('framing headers', () => {
+  it('every response forbids framing (API, 401, 404)', async () => {
+    const a = await app();
+    for (const url of ['/api/health', '/api/containers', '/api/nope']) {
+      const res = await a.inject({ method: 'GET', url });
+      expect(res.headers['x-frame-options']).toBe('DENY');
+      expect(res.headers['content-security-policy']).toBe("frame-ancestors 'none'");
+    }
+  });
+
+  it('the web app and its static files forbid framing too', async () => {
+    const dir = await mkdtemp(join(tmpdir(), 'sd-web-'));
+    await writeFile(join(dir, 'index.html'), '<!doctype html>');
+    await writeFile(join(dir, 'app.js'), '1');
+    const a = await app({ config: { webDist: dir } });
+    for (const url of ['/', '/minecraft', '/app.js']) {
+      const res = await a.inject({ method: 'GET', url });
+      expect(res.statusCode).toBe(200);
+      expect(res.headers['x-frame-options']).toBe('DENY');
+      expect(res.headers['content-security-policy']).toBe("frame-ancestors 'none'");
+    }
+  });
 });
 
 describe('origin check', () => {

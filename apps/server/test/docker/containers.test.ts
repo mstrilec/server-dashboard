@@ -6,7 +6,14 @@ import {
   ContainerService,
   ProtectedContainerError,
 } from '../../src/docker/containers.js';
+import { DockerUnavailableError } from '../../src/docker/errors.js';
+import { McService } from '../../src/minecraft/service.js';
 import { buildLoggedInApp, buildTestApp, TEST_ORIGIN } from '../helpers.js';
+
+const DOCKER_MESSAGE =
+  "Немає зв'язку з Docker (socket-proxy). Перевір: docker compose -f deploy/compose.yml ps";
+const refused = () =>
+  Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:2375'), { code: 'ECONNREFUSED' });
 
 const PROTECTED_ID = 'p'.repeat(64);
 const MC_ID = 'm'.repeat(64);
@@ -95,6 +102,33 @@ describe('ContainerService', () => {
   it('throws ContainerNotFoundError for unknown ids', async () => {
     const svc = new ContainerService(makeFake().fake);
     await expect(svc.act('nope', 'start')).rejects.toBeInstanceOf(ContainerNotFoundError);
+  });
+
+  it('maps connection failures to DockerUnavailableError, other errors pass through', async () => {
+    for (const err of [
+      refused(),
+      Object.assign(new Error('x'), { code: 'ECONNRESET' }),
+      Object.assign(new Error('x'), { code: 'ENOTFOUND' }),
+      Object.assign(new Error('x'), { code: 'ETIMEDOUT' }),
+      Object.assign(new Error('x'), { code: 'EPIPE' }),
+      new Error('socket hang up'),
+    ]) {
+      const svc = new ContainerService(
+        makeFake({ listContainers: () => Promise.reject(err) }).fake,
+      );
+      await expect(svc.list()).rejects.toBeInstanceOf(DockerUnavailableError);
+      await expect(svc.act(MC_ID, 'start')).rejects.toBeInstanceOf(DockerUnavailableError);
+    }
+    const { fake } = makeFake();
+    const base = fake.getContainer.bind(fake);
+    fake.getContainer = (id) => ({ ...base(id), start: () => Promise.reject(refused()) });
+    await expect(new ContainerService(fake).act(MC_ID, 'start')).rejects.toBeInstanceOf(
+      DockerUnavailableError,
+    );
+    const other = new ContainerService(
+      makeFake({ listContainers: () => Promise.reject(new Error('boom')) }).fake,
+    );
+    await expect(other.list()).rejects.not.toBeInstanceOf(DockerUnavailableError);
   });
 
   it('treats Docker 304 as success', async () => {
@@ -260,5 +294,61 @@ describe('container routes', () => {
     });
     expect(bad.statusCode).toBe(400);
     expect(bad.json()).toEqual({ error: 'bad_action', message: 'Невідома дія' });
+  });
+
+  it('answers 503 docker_unavailable when the socket-proxy is unreachable', async () => {
+    const { app, headers, cookie } = await buildLoggedInApp({
+      containers: new ContainerService(
+        makeFake({ listContainers: () => Promise.reject(refused()) }).fake,
+      ),
+    });
+    const list = await app.inject({ method: 'GET', url: '/api/containers', headers: { cookie } });
+    expect(list.statusCode).toBe(503);
+    expect(list.json()).toEqual({ error: 'docker_unavailable', message: DOCKER_MESSAGE });
+    const act = await app.inject({
+      method: 'POST',
+      url: `/api/containers/${MC_ID}/restart`,
+      headers,
+    });
+    expect(act.statusCode).toBe(503);
+    expect(act.json()).toEqual({ error: 'docker_unavailable', message: DOCKER_MESSAGE });
+  });
+
+  it('starting the Minecraft container goes through the port check', async () => {
+    const { fake, calls } = makeFake();
+    const containers = new ContainerService(fake);
+    const busy = { value: true };
+    const minecraft = new McService({
+      containers,
+      rcon: { send: async () => '', close: async () => undefined },
+      portInUse: async () => busy.value,
+      readOps: async () => [],
+      mcPort: 25588,
+    });
+    const { app, headers } = await buildLoggedInApp({ containers, minecraft });
+    const res = await app.inject({
+      method: 'POST',
+      url: `/api/containers/${MC_ID}/start`,
+      headers,
+    });
+    expect(res.statusCode).toBe(409);
+    expect(res.json()).toEqual({
+      error: 'mc_port_busy',
+      message: 'Порт 25588 уже зайнятий: мабуть, запущено ./run.sh. Зупини його і спробуй знову',
+    });
+    expect(calls).toEqual([]);
+    busy.value = false;
+    const ok = await app.inject({ method: 'POST', url: `/api/containers/${MC_ID}/start`, headers });
+    expect(ok.statusCode).toBe(204);
+    expect(calls).toEqual([`start:${MC_ID}`]);
+    // Other containers start directly.
+    const other = await app.inject({
+      method: 'POST',
+      url: `/api/containers/${PROTECTED_ID}/start`,
+      headers,
+    });
+    expect(other.statusCode).toBe(204);
+    expect(calls).toEqual([`start:${MC_ID}`, `start:${PROTECTED_ID}`]);
+    await app.close();
   });
 });

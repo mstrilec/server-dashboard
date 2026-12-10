@@ -11,7 +11,8 @@ export interface RconConfig {
   password: string;
 }
 
-const TIMEOUT_MS = 3_000;
+/** Generous: a modpack under load can take several seconds to answer. */
+export const RCON_TIMEOUT_MS = 10_000;
 
 /**
  * Lazy RCON connection (the first `send` connects). rcon-client runs commands one at a
@@ -31,8 +32,8 @@ export function createRcon(cfg: RconConfig): Rcon {
     async send(cmd) {
       const c = (client ??= new RconClient({
         ...cfg,
-        timeout: TIMEOUT_MS,
-        connectTimeout: TIMEOUT_MS,
+        timeout: RCON_TIMEOUT_MS,
+        connectTimeout: RCON_TIMEOUT_MS,
         reconnect: false,
       }));
       try {

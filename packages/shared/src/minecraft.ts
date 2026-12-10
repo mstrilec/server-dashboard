@@ -1,6 +1,14 @@
 import { z } from 'zod';
 
-export const McStatusSchema = z.enum(['missing', 'stopped', 'crashed', 'starting', 'running']);
+/** `unknown`: Docker (socket-proxy) has not answered, so whether the container exists is unknown. */
+export const McStatusSchema = z.enum([
+  'unknown',
+  'missing',
+  'stopped',
+  'crashed',
+  'starting',
+  'running',
+]);
 export type McStatus = z.infer<typeof McStatusSchema>;
 
 export const PlayerSchema = z.object({
@@ -21,6 +29,11 @@ export const McStateSchema = z.object({
   tps: z.number().nullable(),
   memoryBytes: z.number().nullable(),
   memoryLimitBytes: z.number().nullable(),
+  /**
+   * Why `starting` may never end: RCON rejected the password (`auth`), or the server has
+   * been starting for over 5 minutes without RCON answering (`slow`). Null otherwise.
+   */
+  rconProblem: z.enum(['auth', 'slow']).nullable(),
 });
 export type McState = z.infer<typeof McStateSchema>;
 

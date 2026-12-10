@@ -32,11 +32,13 @@ function coord(v: number, limit: number): number {
 
 /** Control chars (incl. CR/LF) become spaces, whitespace runs collapse, result is trimmed. */
 function cleanLine(s: string): string {
-  // eslint-disable-next-line no-control-regex
-  return s
-    .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
-    .replace(/\s+/g, ' ')
-    .trim();
+  return (
+    s
+      // eslint-disable-next-line no-control-regex
+      .replace(/[\u0000-\u001f\u007f-\u009f]/g, ' ')
+      .replace(/\s+/g, ' ')
+      .trim()
+  );
 }
 
 export function buildTeleport(req: TeleportRequest): string {

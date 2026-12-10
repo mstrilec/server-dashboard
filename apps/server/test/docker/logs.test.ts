@@ -16,6 +16,25 @@ describe('LineSplitter', () => {
     expect(s.push(Buffer.from('\x1b[32mok\x1b[0m\r\npart'))).toEqual(['ok']);
     expect(s.flush()).toEqual(['part']);
   });
+
+  it('treats a lone \r as a line break, \r\n as one, even split across chunks', () => {
+    const s = new LineSplitter();
+    // A trailing \r waits for the next chunk: it may be the first half of \r\n.
+    expect(s.push('10%\r20%\r')).toEqual(['10%']);
+    expect(s.push('\nnext\r')).toEqual(['20%']);
+    expect(s.push('\n')).toEqual(['next']);
+    expect(s.push('tail\r')).toEqual([]);
+    expect(s.flush()).toEqual(['tail']);
+  });
+
+  it('flushes a line longer than 64 KB in 64 KB pieces instead of buffering it', () => {
+    const s = new LineSplitter();
+    const chunk = 'x'.repeat(10_000);
+    const out: string[] = [];
+    for (let i = 0; i < 14; i++) out.push(...s.push(chunk)); // 140 000 chars, no newline
+    expect(out).toEqual(['x'.repeat(65_536), 'x'.repeat(65_536)]);
+    expect(s.push('!\n')).toEqual(['x'.repeat(140_000 - 2 * 65_536) + '!']);
+  });
 });
 
 function fakeDocker(tty: boolean, stream: PassThrough): { docker: LogsDocker; opts: unknown[] } {

@@ -5,22 +5,37 @@ import type { LogsDocker } from './client.js';
 // eslint-disable-next-line no-control-regex
 const ANSI = /\x1b\[[0-9;?]*[ -/]*[@-~]/g;
 
-/** Splits a byte/text stream into lines; strips `\r` and ANSI escape sequences. */
+/** A line longer than this (no newline in sight) is emitted in pieces of this size. */
+const MAX_LINE = 64 * 1024;
+const BREAK = /\r\n|\r|\n/;
+
+/**
+ * Splits a byte/text stream into lines; `\n`, `\r\n` and a lone `\r` (progress redraws) all
+ * end a line. Strips ANSI escape sequences.
+ */
 export class LineSplitter {
   private rest = '';
   private readonly decoder = new StringDecoder('utf8');
 
   push(chunk: Buffer | string): string[] {
-    const text = this.rest + (typeof chunk === 'string' ? chunk : this.decoder.write(chunk));
-    const parts = text.split('\n');
-    this.rest = parts.pop() ?? '';
+    let text = this.rest + (typeof chunk === 'string' ? chunk : this.decoder.write(chunk));
+    // A trailing \r may be the first half of \r\n: decide when the next chunk comes.
+    const held = text.endsWith('\r') ? '\r' : '';
+    if (held) text = text.slice(0, -1);
+    const parts = text.split(BREAK);
+    let rest = parts.pop() ?? '';
+    while (rest.length > MAX_LINE) {
+      parts.push(rest.slice(0, MAX_LINE));
+      rest = rest.slice(MAX_LINE);
+    }
+    this.rest = rest + held;
     return parts.map(clean);
   }
 
   flush(): string[] {
-    const text = this.rest + this.decoder.end();
+    const text = (this.rest + this.decoder.end()).replace(/\r$/, '');
     this.rest = '';
-    return text ? [clean(text)] : [];
+    return text ? text.split(BREAK).map(clean) : [];
   }
 }
 

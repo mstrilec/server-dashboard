@@ -9,7 +9,8 @@ const LoginBody = z.object({ password: z.string().min(1).max(256) });
 export async function registerAuthRoutes(app: FastifyInstance, config: Config): Promise<void> {
   await app.register(rateLimit, { global: false });
 
-  app.get('/api/health', async (_req, reply) => reply.code(204).send());
+  // Polled by the Docker healthcheck every 30 s: keep it out of the request log.
+  app.get('/api/health', { logLevel: 'silent' }, async (_req, reply) => reply.code(204).send());
 
   app.post(
     '/api/auth/login',

@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import type { ContainerAction, ContainerState, ContainerSummary } from '@sd/shared';
 import type { DockerLike } from './client.js';
+import { dockerCall } from './errors.js';
 
 export class ProtectedContainerError extends Error {
   constructor() {
@@ -58,8 +59,9 @@ export class ContainerService extends EventEmitter {
     super();
   }
 
+  /** Throws DockerUnavailableError when the socket-proxy cannot be reached. */
   async list(): Promise<ContainerSummary[]> {
-    const infos = await this.docker.listContainers({ all: true });
+    const infos = await dockerCall(() => this.docker.listContainers({ all: true }));
     const live = new Set(infos.map((i) => i.Id));
     for (const id of this.memory.keys()) if (!live.has(id)) this.memory.delete(id);
     for (const id of this.memoryLimit.keys()) if (!live.has(id)) this.memoryLimit.delete(id);
@@ -114,7 +116,7 @@ export class ContainerService extends EventEmitter {
     opts: { timeoutSec?: number } = {},
   ): Promise<void> {
     // One listing, no per-container inspect: only labels and ids are needed here.
-    const infos = await this.docker.listContainers({ all: true });
+    const infos = await dockerCall(() => this.docker.listContainers({ all: true }));
     const info = infos.find((i) => i.Id === id);
     if (!info) throw new ContainerNotFoundError();
     const c = this.toSummary(info, null);
@@ -122,9 +124,11 @@ export class ContainerService extends EventEmitter {
     const handle = this.docker.getContainer(c.id);
     const t = opts.timeoutSec === undefined ? undefined : { t: opts.timeoutSec };
     try {
-      if (action === 'start') await handle.start();
-      else if (action === 'stop') await handle.stop(t);
-      else await handle.restart(t);
+      await dockerCall(async () => {
+        if (action === 'start') await handle.start();
+        else if (action === 'stop') await handle.stop(t);
+        else await handle.restart(t);
+      });
     } catch (err) {
       // Docker answers 304 when the container is already in the requested state.
       if ((err as { statusCode?: number }).statusCode === 304) return;

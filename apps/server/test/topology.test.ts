@@ -4,6 +4,7 @@ import { join } from 'node:path';
 import { afterEach, describe, expect, it } from 'vitest';
 import type { FastifyInstance } from 'fastify';
 import type { ContainerSummary, MetricsSnapshot, Topology } from '@sd/shared';
+import { DockerUnavailableError } from '../src/docker/errors.js';
 import { MetricsHistory } from '../src/metrics/history.js';
 import type { MetricsSampler } from '../src/metrics/sampler.js';
 import {
@@ -230,6 +231,27 @@ describe('GET /api/topology', () => {
       label: 'strlts-server',
       os: 'unknown',
       uptimeSec: 0,
+    });
+  });
+
+  it('answers 503 docker_unavailable when the socket-proxy is unreachable', async () => {
+    const logged = await buildLoggedInApp({
+      containers: {
+        list: () => Promise.reject(new DockerUnavailableError()),
+      } as never,
+      metrics: { sampler: sampler(null), history },
+    });
+    app = logged.app;
+    const res = await app.inject({
+      method: 'GET',
+      url: '/api/topology',
+      headers: { cookie: logged.cookie },
+    });
+    expect(res.statusCode).toBe(503);
+    expect(res.json()).toEqual({
+      error: 'docker_unavailable',
+      message:
+        "Немає зв'язку з Docker (socket-proxy). Перевір: docker compose -f deploy/compose.yml ps",
     });
   });
 });

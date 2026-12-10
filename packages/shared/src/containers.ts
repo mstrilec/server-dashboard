@@ -27,3 +27,7 @@ export type ContainerSummary = z.infer<typeof ContainerSummarySchema>;
 
 export const ContainerActionSchema = z.enum(['start', 'stop', 'restart']);
 export type ContainerAction = z.infer<typeof ContainerActionSchema>;
+
+/** Shown wherever the panel cannot reach Docker through the socket-proxy (REST 503, WS, UI). */
+export const DOCKER_UNAVAILABLE_MESSAGE =
+  "Немає зв'язку з Docker (socket-proxy). Перевір: docker compose -f deploy/compose.yml ps";

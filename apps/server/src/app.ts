@@ -7,6 +7,7 @@ import { classifyPath, registerSession } from './auth/session.js';
 import type { Config } from './config.js';
 import type { LogsDocker } from './docker/client.js';
 import type { ContainerService } from './docker/containers.js';
+import { DockerUnavailableError } from './docker/errors.js';
 import type { McService } from './minecraft/service.js';
 import type { MetricsHistory } from './metrics/history.js';
 import type { MetricsSampler } from './metrics/sampler.js';
@@ -45,6 +46,11 @@ async function registerWeb(app: FastifyInstance, webDist: string): Promise<void>
 function registerErrorHandler(app: FastifyInstance): void {
   app.setErrorHandler(
     (err: { statusCode?: number; error?: string; message: string }, request, reply) => {
+      // Containers, topology and Minecraft routes rethrow this; the message says what to check.
+      if (err instanceof DockerUnavailableError) {
+        request.log.warn({ err }, 'docker unavailable');
+        return reply.code(503).send({ error: 'docker_unavailable', message: err.message });
+      }
       // @fastify/rate-limit throws its errorResponseBuilder result; reply with the plain ApiError shape.
       if (err.statusCode === 429 && err.error === 'too_many') {
         return reply.code(429).send({ error: err.error, message: err.message });
@@ -63,11 +69,16 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   const app = Fastify({ logger: deps.logger ?? true, trustProxy: '127.0.0.1' });
 
   registerErrorHandler(app);
+  // The panel is never meant to be framed (clickjacking on the stop/restart buttons).
+  app.addHook('onSend', async (_request, reply) => {
+    reply.header('x-frame-options', 'DENY');
+    reply.header('content-security-policy', "frame-ancestors 'none'");
+  });
   app.addHook('onRequest', originGuard(config.origins));
   await registerSession(app, config);
   await registerAuthRoutes(app, config);
   if (deps.metrics) await registerMetricsRoutes(app, deps.metrics.history);
-  if (deps.containers) await registerContainerRoutes(app, deps.containers);
+  if (deps.containers) await registerContainerRoutes(app, deps.containers, deps.minecraft);
   if (deps.minecraft) await registerMinecraftRoutes(app, deps.minecraft);
   if (deps.metrics && deps.containers) {
     await registerTopologyRoutes(app, {

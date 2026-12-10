@@ -1,6 +1,7 @@
 import { EventEmitter } from 'node:events';
 import type { ContainerSummary, McState, McStatus, Player, TeleportRequest } from '@sd/shared';
 import { ContainerNotFoundError, type ContainerService } from '../docker/containers.js';
+import { DockerUnavailableError } from '../docker/errors.js';
 import {
   assertNick,
   buildDeop,
@@ -40,8 +41,16 @@ const POLL_MS = 5_000;
 /** A state older than this is refreshed before a command is allowed. */
 const FRESH_MS = 6_000;
 const STOP_TIMEOUT_SEC = 120;
-const POLL_TIMEOUT_MS = 15_000;
+/**
+ * Hard bound for one poll (a hung docker call). Once it passes, the abandoned poll stops
+ * issuing RCON commands.
+ */
+const POLL_TIMEOUT_MS = 30_000;
+/** No new tps/per-player queries after this much of a poll; last known values are kept. */
+const QUERY_DEADLINE_MS = 15_000;
 const STARTING_WARN_MS = 5 * 60_000;
+/** Consecutive failed RCON probes before a server that already answered counts as `starting`. */
+const RCON_FAILS_TO_STARTING = 3;
 const CLEAN_EXIT_CODES = [0, 143];
 
 export interface McServiceDeps {
@@ -55,8 +64,9 @@ export interface McServiceDeps {
   logger?: { debug(obj: unknown, msg: string): void; warn(obj: unknown, msg: string): void };
 }
 
-const EMPTY: McState = {
-  status: 'missing',
+/** Before the first successful Docker lookup, and while Docker cannot be reached. */
+const UNKNOWN: McState = {
+  status: 'unknown',
   containerId: null,
   startedAt: null,
   players: [],
@@ -65,11 +75,20 @@ const EMPTY: McState = {
   tps: null,
   memoryBytes: null,
   memoryLimitBytes: null,
+  rconProblem: null,
 };
+const MISSING: McState = { ...UNKNOWN, status: 'missing' };
+
+/** Stops RCON queries of a poll that ran out of time or was abandoned. */
+interface PollBudget {
+  signal: AbortSignal;
+  deadline: number;
+}
+const canQuery = (b: PollBudget) => !b.signal.aborted && Date.now() < b.deadline;
 
 export class McService extends EventEmitter {
-  private current: McState = EMPTY;
-  private currentJson = JSON.stringify(EMPTY);
+  private current: McState = UNKNOWN;
+  private currentJson = JSON.stringify(UNKNOWN);
   private refreshedAt = 0;
   private inFlight: Promise<McState> | null = null;
   private timer: NodeJS.Timeout | null = null;
@@ -77,6 +96,10 @@ export class McService extends EventEmitter {
   private lastRconError: string | null = null;
   private startingSince: number | null = null;
   private startingWarned = false;
+  private rconAuthFailed = false;
+  /** `id:startedAt` of the container run in which RCON last answered. */
+  private rconAnsweredRun: string | null = null;
+  private rconFailures = 0;
 
   constructor(private readonly deps: McServiceDeps) {
     super();
@@ -179,6 +202,7 @@ export class McService extends EventEmitter {
     if (this.current.status !== 'running' || Date.now() - this.refreshedAt > FRESH_MS) {
       await this.refresh();
     }
+    if (this.current.status === 'unknown') throw new DockerUnavailableError();
     if (this.current.status !== 'running') throw new McNotReadyError();
     let output: string;
     try {
@@ -193,18 +217,25 @@ export class McService extends EventEmitter {
   }
 
   private async poll(): Promise<McState> {
+    const abort = new AbortController();
+    const budget = { signal: abort.signal, deadline: Date.now() + QUERY_DEADLINE_MS };
     let next: McState;
     try {
-      next = await this.withTimeout(this.build());
+      next = await this.withTimeout(this.build(budget), abort);
+      this.lastDockerError = null;
     } catch (err) {
       const msg = String((err as Error)?.message ?? err);
-      if (msg !== this.lastDockerError)
+      if (msg !== this.lastDockerError) {
         this.deps.logger?.warn({ err }, 'minecraft state refresh failed');
+      }
       this.lastDockerError = msg;
-      return this.current;
+      // Docker unreachable: say so instead of a stale (or `missing`) state. Other failures
+      // (a hung call) keep the last state, which is `unknown` until a lookup has succeeded.
+      if (!(err instanceof DockerUnavailableError)) return this.current;
+      next = UNKNOWN;
     }
-    this.lastDockerError = null;
     this.trackStarting(next.status);
+    next = { ...next, rconProblem: this.rconProblem(next.status) };
     this.refreshedAt = Date.now();
     const json = JSON.stringify(next);
     if (json !== this.currentJson) {
@@ -216,13 +247,13 @@ export class McService extends EventEmitter {
   }
 
   /** A hung docker call must not freeze the shared in-flight refresh. */
-  private withTimeout<T>(p: Promise<T>): Promise<T> {
+  private withTimeout<T>(p: Promise<T>, abort: AbortController): Promise<T> {
     let timer: NodeJS.Timeout | undefined;
     const timeout = new Promise<never>((_, reject) => {
-      timer = setTimeout(
-        () => reject(new Error('minecraft state refresh timed out')),
-        POLL_TIMEOUT_MS,
-      );
+      timer = setTimeout(() => {
+        abort.abort(); // the abandoned poll must not keep queueing RCON commands
+        reject(new Error('minecraft state refresh timed out'));
+      }, POLL_TIMEOUT_MS);
     });
     p.catch(() => undefined); // the loser of the race must not become an unhandled rejection
     return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
@@ -246,11 +277,18 @@ export class McService extends EventEmitter {
     }
   }
 
-  private async build(): Promise<McState> {
+  /** Hint shown on the Minecraft tab when `starting` may never end. */
+  private rconProblem(status: McStatus): McState['rconProblem'] {
+    if (status !== 'starting') return null;
+    if (this.rconAuthFailed) return 'auth';
+    return this.startingWarned ? 'slow' : null;
+  }
+
+  private async build(budget: PollBudget): Promise<McState> {
     const c = await this.deps.containers.findByKind('minecraft');
-    if (!c) return EMPTY;
+    if (!c) return MISSING;
     const base: McState = {
-      ...EMPTY,
+      ...UNKNOWN,
       containerId: c.id,
       startedAt: c.startedAt,
       memoryBytes: c.memoryBytes,
@@ -258,7 +296,7 @@ export class McService extends EventEmitter {
     };
     const status = this.containerStatus(c);
     if (status !== 'running') return { ...base, status };
-    return this.probe(base);
+    return this.probe(base, `${c.id}:${c.startedAt}`, budget);
   }
 
   private containerStatus(c: ContainerSummary): McStatus | 'running' {
@@ -277,14 +315,20 @@ export class McService extends EventEmitter {
     }
   }
 
-  /** Container is up: ask the game over RCON. No answer means it is still booting. */
-  private async probe(base: McState): Promise<McState> {
+  /**
+   * Container is up: ask the game over RCON. No answer means it is still booting, unless it
+   * already answered in this container run: then lag is tolerated for a few polls and the
+   * last known data is kept.
+   */
+  private async probe(base: McState, run: string, budget: PollBudget): Promise<McState> {
     let list: ReturnType<typeof parseList>;
     try {
       list = parseList(await this.deps.rcon.send('list'));
       this.lastRconError = null;
+      this.rconAuthFailed = false;
     } catch (err) {
-      if ((err as { code?: unknown } | null)?.code === 'AUTH_FAILED') {
+      this.rconAuthFailed = (err as { code?: unknown } | null)?.code === 'AUTH_FAILED';
+      if (this.rconAuthFailed) {
         const msg = String((err as Error).message);
         if (msg !== this.lastRconError) {
           this.deps.logger?.warn({ err }, 'rcon authentication failed: check RCON_PASSWORD');
@@ -293,11 +337,25 @@ export class McService extends EventEmitter {
       }
       // Expected for 1-3 minutes after every start; not worth a log line each tick.
       this.deps.logger?.debug({ err }, 'rcon not answering yet');
+      const prev = this.current;
+      if (
+        this.rconAnsweredRun === run &&
+        prev.status === 'running' &&
+        ++this.rconFailures < RCON_FAILS_TO_STARTING
+      ) {
+        const { players, online, max, tps } = prev;
+        return { ...base, status: 'running', players, online, max, tps };
+      }
       return { ...base, status: 'starting' };
     }
-    const [ops, tps] = await Promise.all([this.ops(), this.tps()]);
+    this.rconAnsweredRun = run;
+    this.rconFailures = 0;
+    const known = new Map(this.current.players.map((p) => [p.name, p]));
+    const [ops, tps] = await Promise.all([this.ops(), this.tps(budget)]);
     const players: Player[] = [];
-    for (const name of list?.names ?? []) players.push(await this.player(name, ops));
+    for (const name of list?.names ?? []) {
+      players.push(await this.player(name, ops, budget, known.get(name)));
+    }
     return {
       ...base,
       status: 'running',
@@ -316,7 +374,8 @@ export class McService extends EventEmitter {
     }
   }
 
-  private async tps(): Promise<number | null> {
+  private async tps(budget: PollBudget): Promise<number | null> {
+    if (!canQuery(budget)) return this.current.tps;
     try {
       return parseTps(await this.deps.rcon.send('neoforge tps'));
     } catch {
@@ -324,23 +383,38 @@ export class McService extends EventEmitter {
     }
   }
 
-  private async player(name: string, ops: Set<string>): Promise<Player> {
-    const player: Player = { name, op: ops.has(name.toLowerCase()), dimension: null, pos: null };
+  /** Past the poll's deadline, a player keeps the last known position and dimension. */
+  private async player(
+    name: string,
+    ops: Set<string>,
+    budget: PollBudget,
+    known: Player | undefined,
+  ): Promise<Player> {
+    const player: Player = {
+      name,
+      op: ops.has(name.toLowerCase()),
+      dimension: known?.dimension ?? null,
+      pos: known?.pos ?? null,
+    };
     try {
       assertNick(name); // never put an odd name from the game output into a command
     } catch {
       return player;
     }
+    if (!canQuery(budget)) return player;
     try {
       player.pos = parsePos(await this.deps.rcon.send(`data get entity ${name} Pos`));
     } catch (err) {
+      player.pos = null;
       this.deps.logger?.debug({ err, name }, 'player Pos query failed');
     }
+    if (!canQuery(budget)) return player;
     try {
       player.dimension = parseDimension(
         await this.deps.rcon.send(`data get entity ${name} Dimension`),
       );
     } catch (err) {
+      player.dimension = null;
       this.deps.logger?.debug({ err, name }, 'player Dimension query failed');
     }
     return player;

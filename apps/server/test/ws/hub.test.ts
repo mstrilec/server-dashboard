@@ -7,6 +7,7 @@ import type { ContainerService } from '../../src/docker/containers.js';
 import type { LogsDocker } from '../../src/docker/client.js';
 import type { McService } from '../../src/minecraft/service.js';
 import type { MetricsSampler } from '../../src/metrics/sampler.js';
+import { DockerUnavailableError } from '../../src/docker/errors.js';
 import * as logs from '../../src/docker/logs.js';
 import { buildLoggedInApp, buildTestApp, TEST_ORIGIN } from '../helpers.js';
 
@@ -115,6 +116,26 @@ describe('ws hub', () => {
     expect(await next()).toEqual({ type: 'containers', data: [summary('x')] });
     f.containers.emit('change', [summary('y')]);
     expect(await next()).toEqual({ type: 'containers', data: [summary('y')] });
+  });
+
+  it('names the containers channel when Docker is unreachable, then recovers on change', async () => {
+    const { f, ws, next } = await connect();
+    const message =
+      "Немає зв'язку з Docker (socket-proxy). Перевір: docker compose -f deploy/compose.yml ps";
+    vi.spyOn(f.containers, 'list').mockRejectedValueOnce(new DockerUnavailableError());
+    send(ws, { type: 'subscribe', channel: 'containers' });
+    expect(await next()).toEqual({ type: 'error', message, channel: 'containers' });
+    // Still subscribed: the next successful listing reaches the page.
+    f.containers.emit('change', [summary('y')]);
+    expect(await next()).toEqual({ type: 'containers', data: [summary('y')] });
+  });
+
+  it('names the logs channel when Docker is unreachable during the container lookup', async () => {
+    const { f, ws, next } = await connect();
+    vi.spyOn(f.containers, 'get').mockRejectedValue(new DockerUnavailableError());
+    send(ws, { type: 'subscribe', channel: 'logs:x' });
+    expect(await next()).toMatchObject({ type: 'error', channel: 'logs:x' });
+    expect(logs.streamLogs).not.toHaveBeenCalled();
   });
 
   it('answers invalid messages and unknown containers with errors', async () => {

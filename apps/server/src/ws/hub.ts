@@ -11,6 +11,7 @@ import type WebSocket from 'ws';
 import { isAllowedOrigin } from '../auth/origin.js';
 import type { LogsDocker } from '../docker/client.js';
 import type { ContainerService } from '../docker/containers.js';
+import { DockerUnavailableError } from '../docker/errors.js';
 import { streamLogs } from '../docker/logs.js';
 import type { McService } from '../minecraft/service.js';
 import type { MetricsSampler } from '../metrics/sampler.js';
@@ -165,8 +166,16 @@ export class Hub {
       const data = this.deps.sampler.latest();
       if (data) this.send(socket, { type: 'metrics', data });
     } else if (channel === 'containers') {
+      // Stays subscribed even if the listing fails: the next `change` brings the data.
       mine.add(channel);
-      const data = await this.deps.containers.list();
+      let data: ContainerSummary[];
+      try {
+        data = await this.deps.containers.list();
+      } catch (err) {
+        if (!(err instanceof DockerUnavailableError)) throw err;
+        this.send(socket, { type: 'error', message: err.message, channel });
+        return;
+      }
       this.send(socket, { type: 'containers', data });
     } else if (channel === 'minecraft' && this.deps.minecraft) {
       mine.add(channel);
@@ -180,15 +189,23 @@ export class Hub {
       pending.add(channel);
       this.pendingLogs.set(socket, pending);
       let found: unknown;
+      let lookupError: DockerUnavailableError | null = null;
       try {
         found = await this.deps.containers.get(id);
+      } catch (err) {
+        if (!(err instanceof DockerUnavailableError)) {
+          mine.delete(channel);
+          throw err;
+        }
+        lookupError = err;
       } finally {
         pending.delete(channel);
       }
       if (!mine.has(channel) || !this.subs.has(socket)) return; // unsubscribed / closed meanwhile
-      if (!found) {
+      if (lookupError || !found) {
         mine.delete(channel);
-        this.send(socket, { type: 'error', message: 'Контейнер не знайдено', channel });
+        const message = lookupError?.message ?? 'Контейнер не знайдено';
+        this.send(socket, { type: 'error', message, channel });
         return;
       }
       this.joinFeed(socket, id);

@@ -53,6 +53,7 @@ const mc = {
   tps: 20,
   memoryBytes: 1,
   memoryLimitBytes: 2,
+  rconProblem: null,
 };
 const node = {
   id: 'n',
@@ -88,6 +89,8 @@ describe('schemas', () => {
   it('parses minecraft', () => {
     expect(McStateSchema.parse(mc)).toEqual(mc);
     expect(McStatusSchema.parse('crashed')).toBe('crashed');
+    expect(McStatusSchema.parse('unknown')).toBe('unknown');
+    expect(McStateSchema.parse({ ...mc, rconProblem: 'auth' }).rconProblem).toBe('auth');
     expect(PlayerSchema.parse({ name: 'a', op: false, dimension: null, pos: null }).pos).toBeNull();
     expect(CommandRequestSchema.parse({ command: 'list' })).toEqual({ command: 'list' });
     expect(CommandResultSchema.parse({ output: 'ok' })).toEqual({ output: 'ok' });
