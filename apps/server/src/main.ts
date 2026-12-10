@@ -9,6 +9,7 @@ import { ContainerService } from './docker/containers.js';
 import { createMetricsSource } from './metrics/collector.js';
 import { McService } from './minecraft/service.js';
 import { isPortInUse } from './minecraft/port-check.js';
+import { WorldService } from './minecraft/world.js';
 import { createRcon } from './minecraft/rcon.js';
 import { MetricsHistory } from './metrics/history.js';
 import { MetricsSampler } from './metrics/sampler.js';
@@ -53,6 +54,11 @@ const minecraft = new McService({
     warn: (obj, msg) => app.log.warn(obj as object, msg),
   },
 });
+const world = new WorldService({
+  rcon,
+  mcStatus: () => minecraft.state().status,
+  logger: { warn: (obj, msg) => app.log.warn(obj as object, msg) },
+});
 
 const systemInfo = cachedSystemInfo({
   readFile: (p) => readFile(p, 'utf8'),
@@ -67,11 +73,13 @@ const app = await buildApp({
   containers,
   docker,
   minecraft,
+  world,
   systemInfo,
 });
 app.addHook('onClose', async () => {
   sampler.stop();
   minecraft.stopPolling();
+  world.stopPolling();
   await rcon.close();
   containers.unwatch();
   history.close();

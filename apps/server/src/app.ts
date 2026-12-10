@@ -9,6 +9,7 @@ import type { LogsDocker } from './docker/client.js';
 import type { ContainerService } from './docker/containers.js';
 import { DockerUnavailableError } from './docker/errors.js';
 import type { McService } from './minecraft/service.js';
+import type { WorldService } from './minecraft/world.js';
 import type { MetricsHistory } from './metrics/history.js';
 import type { MetricsSampler } from './metrics/sampler.js';
 import { registerAuthRoutes } from './routes/auth.js';
@@ -26,6 +27,7 @@ export interface AppDeps {
   metrics?: { sampler: MetricsSampler; history: MetricsHistory };
   containers?: ContainerService;
   minecraft?: McService;
+  world?: WorldService;
   /** Needed (with metrics and containers) for the realtime hub. */
   docker?: LogsDocker;
   /** Host facts for neofetch (cached by the caller). */
@@ -87,6 +89,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
       sampler: deps.metrics.sampler,
       docker: deps.docker,
       ...(deps.minecraft ? { minecraft: deps.minecraft } : {}),
+      ...(deps.world ? { world: deps.world } : {}),
       origins: config.origins,
     }).register(app);
   }

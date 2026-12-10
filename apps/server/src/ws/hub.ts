@@ -5,6 +5,7 @@ import {
   type ContainerSummary,
   type McState,
   type ServerMessage,
+  type WorldState,
 } from '@sd/shared';
 import type { FastifyInstance } from 'fastify';
 import type WebSocket from 'ws';
@@ -14,6 +15,7 @@ import type { ContainerService } from '../docker/containers.js';
 import { DockerUnavailableError } from '../docker/errors.js';
 import { streamLogs } from '../docker/logs.js';
 import type { McService } from '../minecraft/service.js';
+import type { WorldService } from '../minecraft/world.js';
 import type { MetricsSampler } from '../metrics/sampler.js';
 
 const TAIL = 500;
@@ -27,6 +29,7 @@ export interface HubDeps {
   sampler: MetricsSampler;
   docker: LogsDocker;
   minecraft?: McService;
+  world?: WorldService;
   origins: string[];
 }
 
@@ -71,16 +74,21 @@ export class Hub {
       const id = mc?.state().containerId;
       if (id) this.publish(`logs:${id}`, { type: 'log', containerId: id, lines });
     };
+    const world = this.deps.world;
+    const onWorldState = (data: WorldState) => this.publish('world', { type: 'world', data });
     sampler.on('snapshot', onSnapshot);
     containers.on('change', onChange);
     mc?.on('state', onMcState);
     mc?.on('echo', onMcEcho);
+    world?.on('state', onWorldState);
     app.addHook('onClose', async () => {
       sampler.off('snapshot', onSnapshot);
       containers.off('change', onChange);
       mc?.off('state', onMcState);
       mc?.off('echo', onMcEcho);
+      world?.off('state', onWorldState);
       mc?.stopPolling();
+      world?.stopPolling();
       this.closeAll();
     });
 
@@ -181,6 +189,10 @@ export class Hub {
       mine.add(channel);
       this.send(socket, { type: 'minecraft', data: this.deps.minecraft.state() });
       this.deps.minecraft.startPolling(); // idempotent; the first tick emits any change
+    } else if (channel === 'world' && this.deps.world) {
+      mine.add(channel);
+      this.send(socket, { type: 'world', data: this.deps.world.state() });
+      this.deps.world.startPolling(); // idempotent
     } else if (channel.startsWith('logs:')) {
       const id = channel.slice('logs:'.length);
       // Record the subscription before awaiting so an unsubscribe in the window is honoured.
@@ -219,11 +231,17 @@ export class Hub {
     if (!mine?.delete(channel)) return;
     if (channel.startsWith('logs:')) this.leaveFeed(socket, channel.slice('logs:'.length));
     if (channel === 'minecraft') this.stopMcPollingIfIdle();
+    if (channel === 'world') this.stopWorldPollingIfIdle();
   }
 
   private stopMcPollingIfIdle(): void {
     for (const channels of this.subs.values()) if (channels.has('minecraft')) return;
     this.deps.minecraft?.stopPolling();
+  }
+
+  private stopWorldPollingIfIdle(): void {
+    for (const channels of this.subs.values()) if (channels.has('world')) return;
+    this.deps.world?.stopPolling();
   }
 
   private dropSocket(socket: WebSocket): void {
@@ -234,6 +252,7 @@ export class Hub {
       if (channel.startsWith('logs:')) this.leaveFeed(socket, channel.slice('logs:'.length));
     }
     if (mine.has('minecraft')) this.stopMcPollingIfIdle();
+    if (mine.has('world')) this.stopWorldPollingIfIdle();
   }
 
   private joinFeed(socket: WebSocket, id: string): void {
@@ -364,5 +383,6 @@ export class Hub {
     for (const [id, feed] of [...this.feeds]) this.destroyFeed(id, feed);
     this.subs.clear();
     this.deps.minecraft?.stopPolling();
+    this.deps.world?.stopPolling();
   }
 }
