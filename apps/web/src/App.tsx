@@ -9,7 +9,7 @@ import { api, ApiRequestError } from './lib/api';
 import { ContainersPage } from './pages/containers/ContainersPage';
 import { Login } from './pages/Login';
 import { OverviewPage } from './pages/overview/OverviewPage';
-import { HeaderStatus, useTopology, useTopologyRefresh } from './pages/overview/topology';
+import { HistoryPage } from './pages/history/HistoryPage';
 
 // xterm doubles the bundle; only the Minecraft and Logs tabs need it.
 const MinecraftPage = lazyPage(() => import('./pages/minecraft/MinecraftPage'), 'MinecraftPage');
@@ -44,12 +44,9 @@ function RequireAuth({ children }: { children: ReactNode }) {
   return children;
 }
 
-/** The header status line comes from the topology, so it shows on every tab. */
 function Shell() {
-  useTopologyRefresh();
-  const topology = useTopology();
   return (
-    <AppShell status={topology.data && <HeaderStatus topology={topology.data} />}>
+    <AppShell>
       <Outlet />
     </AppShell>
   );
@@ -78,6 +75,7 @@ export function AppRoutes() {
           }
         />
         <Route path="containers" element={<ContainersPage />} />
+        <Route path="history" element={<HistoryPage />} />
         <Route
           path="logs/:containerId?"
           element={

@@ -82,3 +82,14 @@
     transition: none !important;
   }
 }
+
+/* Top bar, side nav and dock: a frosted strip over the wallpaper. */
+.glass-bar {
+  background: var(--glass);
+  backdrop-filter: blur(14px) saturate(1.2);
+}
+@supports not (backdrop-filter: blur(1px)) {
+  .glass-bar {
+    background: color-mix(in srgb, var(--bg) 94%, transparent);
+  }
+}
