@@ -5,12 +5,16 @@ import {
   ProtectedContainerError,
   type ContainerService,
 } from '../docker/containers.js';
+import type { ContainerHistory } from '../docker/container-history.js';
 import { McNotCreatedError, McPortBusyError, type McService } from '../minecraft/service.js';
+
+const DAY_MS = 86_400_000;
 
 export async function registerContainerRoutes(
   app: FastifyInstance,
   containers: ContainerService,
   minecraft?: McService,
+  history?: ContainerHistory,
 ): Promise<void> {
   /** Starting Minecraft from here gets the same port check as the Minecraft tab. */
   const start = async (id: string): Promise<void> => {
@@ -19,6 +23,7 @@ export async function registerContainerRoutes(
   };
 
   app.get('/api/containers', async () => containers.list());
+  if (history) app.get('/api/containers/history', async () => history.since(Date.now() - DAY_MS));
 
   app.post<{ Params: { id: string; action: string } }>(
     '/api/containers/:id/:action',

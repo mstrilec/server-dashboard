@@ -5,6 +5,7 @@ import { join } from 'node:path';
 import { buildApp } from './app.js';
 import { loadConfig } from './config.js';
 import { createDocker } from './docker/client.js';
+import { ContainerHistory } from './docker/container-history.js';
 import { ContainerService } from './docker/containers.js';
 import { createMetricsSource } from './metrics/collector.js';
 import { McService } from './minecraft/service.js';
@@ -25,7 +26,9 @@ const sampler = new MetricsSampler(createMetricsSource(config.hostRoot), history
 });
 
 const docker = createDocker(config.dockerUrl);
+const containerHistory = new ContainerHistory(join(config.dataDir, 'metrics.db'));
 const containers = new ContainerService(docker, {
+  history: containerHistory,
   logger: { warn: (obj, msg) => app.log.warn(obj, msg) },
 });
 
@@ -71,6 +74,7 @@ const app = await buildApp({
   config,
   metrics: { sampler, history },
   containers,
+  containerHistory,
   docker,
   minecraft,
   world,
@@ -83,6 +87,7 @@ app.addHook('onClose', async () => {
   await rcon.close();
   containers.unwatch();
   history.close();
+  containerHistory.close();
 });
 sampler.start();
 containers.watch();

@@ -1,4 +1,5 @@
 import Docker from 'dockerode';
+import type { DockerStatsLike } from './stats.js';
 
 /** Exactly the dockerode surface the dashboard uses, so tests can pass plain fakes. */
 export interface DockerLike {
@@ -16,9 +17,11 @@ export interface DockerLike {
     start(): Promise<unknown>;
     stop(opts?: { t?: number }): Promise<unknown>;
     restart(opts?: { t?: number }): Promise<unknown>;
-    stats(opts: { stream: false }): Promise<{
-      memory_stats?: { usage?: number; limit?: number; stats?: { inactive_file?: number } };
-    }>;
+    stats(opts: { stream: false }): Promise<
+      DockerStatsLike & {
+        memory_stats?: { usage?: number; limit?: number; stats?: { inactive_file?: number } };
+      }
+    >;
   };
   getEvents(opts: { filters: Record<string, string[]> }): Promise<NodeJS.ReadableStream>;
 }

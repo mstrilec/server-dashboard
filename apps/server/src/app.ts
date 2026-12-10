@@ -6,6 +6,7 @@ import { originGuard } from './auth/origin.js';
 import { classifyPath, registerSession } from './auth/session.js';
 import type { Config } from './config.js';
 import type { LogsDocker } from './docker/client.js';
+import type { ContainerHistory } from './docker/container-history.js';
 import type { ContainerService } from './docker/containers.js';
 import { DockerUnavailableError } from './docker/errors.js';
 import type { McService } from './minecraft/service.js';
@@ -26,6 +27,7 @@ export interface AppDeps {
   logger?: FastifyServerOptions['logger'];
   metrics?: { sampler: MetricsSampler; history: MetricsHistory };
   containers?: ContainerService;
+  containerHistory?: ContainerHistory;
   minecraft?: McService;
   world?: WorldService;
   /** Needed (with metrics and containers) for the realtime hub. */
@@ -80,7 +82,8 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   await registerSession(app, config);
   await registerAuthRoutes(app, config);
   if (deps.metrics) await registerMetricsRoutes(app, deps.metrics.history);
-  if (deps.containers) await registerContainerRoutes(app, deps.containers, deps.minecraft);
+  if (deps.containers)
+    await registerContainerRoutes(app, deps.containers, deps.minecraft, deps.containerHistory);
   if (deps.minecraft) await registerMinecraftRoutes(app, deps.minecraft);
   if (deps.systemInfo) await registerSystemRoutes(app, deps.systemInfo);
   if (deps.metrics && deps.containers && deps.docker) {

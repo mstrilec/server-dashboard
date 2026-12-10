@@ -1,7 +1,9 @@
 import { EventEmitter } from 'node:events';
 import type { ContainerAction, ContainerState, ContainerSummary } from '@sd/shared';
 import type { DockerLike } from './client.js';
+import type { ContainerHistory } from './container-history.js';
 import { dockerCall } from './errors.js';
+import { containerKey, cpuPercent, netTotals } from './stats.js';
 
 export class ProtectedContainerError extends Error {
   constructor() {
@@ -19,6 +21,8 @@ export class ContainerNotFoundError extends Error {
 
 const STATES: readonly string[] = ['running', 'exited', 'restarting', 'paused', 'created', 'dead'];
 const STATS_INTERVAL_MS = 10_000;
+const HISTORY_INTERVAL_MS = 60_000;
+const HISTORY_RETENTION_MS = 86_400_000;
 const RESUBSCRIBE_DELAY_MS = 5_000;
 const CHANGE_DELAY_MS = 300;
 const STATE_EVENTS = [
@@ -39,12 +43,31 @@ export interface ContainerServiceOptions {
   resubscribeDelayMs?: number;
   changeDelayMs?: number;
   logger?: { warn(obj: unknown, msg: string): void };
+  /** Where minute averages go; without it no history is kept. */
+  history?: ContainerHistory;
+  historyIntervalMs?: number;
 }
+
+interface Accumulator {
+  label: string;
+  cpu: number[];
+  mem: number[];
+  rx: number[];
+  tx: number[];
+}
+
+const mean = (xs: number[]): number | null =>
+  xs.length === 0 ? null : xs.reduce((a, b) => a + b, 0) / xs.length;
 
 export class ContainerService extends EventEmitter {
   private readonly memory = new Map<string, number | null>();
   private readonly memoryLimit = new Map<string, number | null>();
+  private readonly cpu = new Map<string, number | null>();
+  private readonly rates = new Map<string, { rx: number | null; tx: number | null }>();
+  private readonly lastNet = new Map<string, { rx: number; tx: number; atMs: number }>();
+  private readonly pending = new Map<string, Accumulator>();
   private statsTimer: NodeJS.Timeout | null = null;
+  private historyTimer: NodeJS.Timeout | null = null;
   private resubTimer: NodeJS.Timeout | null = null;
   private stream: NodeJS.ReadableStream | null = null;
   private changeTimer: NodeJS.Timeout | null = null;
@@ -65,6 +88,9 @@ export class ContainerService extends EventEmitter {
     const live = new Set(infos.map((i) => i.Id));
     for (const id of this.memory.keys()) if (!live.has(id)) this.memory.delete(id);
     for (const id of this.memoryLimit.keys()) if (!live.has(id)) this.memoryLimit.delete(id);
+    for (const id of [...this.cpu.keys(), ...this.lastNet.keys()]) {
+      if (!live.has(id)) this.forgetLoad(id);
+    }
     return Promise.all(
       infos.map(async (info) => {
         const details = await this.docker
@@ -82,6 +108,7 @@ export class ContainerService extends EventEmitter {
   ): ContainerSummary {
     const labels = info.Labels ?? {};
     const startedAt = details?.State?.StartedAt;
+    const running = info.State === 'running';
     return {
       id: info.Id,
       name: (info.Names[0] ?? info.Id).replace(/^\//, ''),
@@ -91,7 +118,10 @@ export class ContainerService extends EventEmitter {
       status: info.Status,
       startedAt: startedAt && startedAt !== NEVER_STARTED ? startedAt : null,
       exitCode: details?.State?.ExitCode ?? null,
-      memoryBytes: info.State === 'running' ? (this.memory.get(info.Id) ?? null) : null,
+      memoryBytes: running ? (this.memory.get(info.Id) ?? null) : null,
+      cpuPercent: running ? (this.cpu.get(info.Id) ?? null) : null,
+      rxBps: running ? (this.rates.get(info.Id)?.rx ?? null) : null,
+      txBps: running ? (this.rates.get(info.Id)?.tx ?? null) : null,
       protected: labels['dashboard.protected'] === 'true',
       kind: labels['dashboard.kind'] === 'minecraft' ? 'minecraft' : null,
     };
@@ -142,16 +172,25 @@ export class ContainerService extends EventEmitter {
     this.watching = true;
     this.subscribe();
     this.statsTimer = setInterval(
-      () => void this.refreshMemory(),
+      () => void this.refreshStats(),
       this.opts.statsIntervalMs ?? STATS_INTERVAL_MS,
     );
     this.statsTimer.unref();
-    void this.refreshMemory();
+    if (this.opts.history) {
+      this.historyTimer = setInterval(
+        () => this.flushHistory(),
+        this.opts.historyIntervalMs ?? HISTORY_INTERVAL_MS,
+      );
+      this.historyTimer.unref();
+    }
+    void this.refreshStats();
   }
 
   unwatch(): void {
     this.watching = false;
     if (this.statsTimer) clearInterval(this.statsTimer);
+    if (this.historyTimer) clearInterval(this.historyTimer);
+    this.historyTimer = null;
     if (this.resubTimer) clearTimeout(this.resubTimer);
     if (this.changeTimer) clearTimeout(this.changeTimer);
     this.changeTimer = null;
@@ -196,7 +235,13 @@ export class ContainerService extends EventEmitter {
     this.resubTimer.unref();
   }
 
-  private async refreshMemory(): Promise<void> {
+  private forgetLoad(id: string): void {
+    this.cpu.delete(id);
+    this.rates.delete(id);
+    this.lastNet.delete(id);
+  }
+
+  private async refreshStats(): Promise<void> {
     try {
       const infos = await this.docker.listContainers({ all: false });
       await Promise.all(
@@ -204,21 +249,85 @@ export class ContainerService extends EventEmitter {
           try {
             const s = await this.docker.getContainer(info.Id).stats({ stream: false });
             const usage = s.memory_stats?.usage;
-            this.memory.set(
-              info.Id,
-              usage === undefined ? null : usage - (s.memory_stats?.stats?.inactive_file ?? 0),
-            );
+            const memory =
+              usage === undefined ? null : usage - (s.memory_stats?.stats?.inactive_file ?? 0);
+            this.memory.set(info.Id, memory);
             this.memoryLimit.set(info.Id, s.memory_stats?.limit ?? null);
+            const cpu = cpuPercent(s);
+            this.cpu.set(info.Id, cpu);
+            const rates = this.netRates(info.Id, netTotals(s));
+            this.rates.set(info.Id, rates);
+            this.accumulate(info, { cpu, memory, ...rates });
           } catch {
             // Container vanished between list and stats.
             this.memory.delete(info.Id);
             this.memoryLimit.delete(info.Id);
+            this.forgetLoad(info.Id);
           }
         }),
       );
       this.requestChange();
     } catch (err) {
       this.opts.logger?.warn({ err }, 'docker stats refresh failed');
+    }
+  }
+
+  /** Bytes per second since the previous refresh; null on the first sample, host network or a counter reset. */
+  private netRates(
+    id: string,
+    totals: { rx: number; tx: number } | null,
+  ): { rx: number | null; tx: number | null } {
+    const prev = this.lastNet.get(id);
+    if (!totals) {
+      this.lastNet.delete(id);
+      return { rx: null, tx: null };
+    }
+    const atMs = Date.now();
+    this.lastNet.set(id, { ...totals, atMs });
+    const dt = prev ? (atMs - prev.atMs) / 1000 : 0;
+    if (!prev || dt <= 0) return { rx: null, tx: null };
+    const rate = (now: number, before: number): number | null =>
+      now < before ? null : (now - before) / dt;
+    return { rx: rate(totals.rx, prev.rx), tx: rate(totals.tx, prev.tx) };
+  }
+
+  private accumulate(
+    info: Awaited<ReturnType<DockerLike['listContainers']>>[number],
+    sample: { cpu: number | null; memory: number | null; rx: number | null; tx: number | null },
+  ): void {
+    if (!this.opts.history) return;
+    const c = this.toSummary(info, null);
+    const key = containerKey(c);
+    let acc = this.pending.get(key);
+    if (!acc) {
+      acc = { label: c.service ?? c.name, cpu: [], mem: [], rx: [], tx: [] };
+      this.pending.set(key, acc);
+    }
+    if (sample.cpu !== null) acc.cpu.push(sample.cpu);
+    if (sample.memory !== null) acc.mem.push(sample.memory);
+    if (sample.rx !== null) acc.rx.push(sample.rx);
+    if (sample.tx !== null) acc.tx.push(sample.tx);
+  }
+
+  /** Writes the average of the samples gathered since the last write, then trims old rows. */
+  private flushHistory(): void {
+    const history = this.opts.history;
+    if (!history) return;
+    const rows = [...this.pending].map(([key, a]) => ({
+      key,
+      label: a.label,
+      cpu: mean(a.cpu),
+      memBytes: mean(a.mem),
+      rxBps: mean(a.rx),
+      txBps: mean(a.tx),
+    }));
+    this.pending.clear();
+    try {
+      const now = Date.now();
+      if (rows.length > 0) history.record(now, rows);
+      history.prune(now - HISTORY_RETENTION_MS);
+    } catch (err) {
+      this.opts.logger?.warn({ err }, 'container history write failed');
     }
   }
 
