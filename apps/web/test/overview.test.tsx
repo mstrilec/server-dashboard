@@ -216,7 +216,10 @@ describe('OverviewPage', () => {
     expect(screen.getByText('↑ 1.2 MB/s')).toBeInTheDocument();
     expect(screen.getByText('↓ 3.8 MB/s')).toBeInTheDocument();
     expect(screen.getByRole('button', { name: 'Запустити' })).toBeInTheDocument();
-    expect(await screen.findByText("Історія з'явиться за кілька хвилин")).toBeInTheDocument();
+    // HistoryCharts is a lazy chunk (recharts); its first import is slow under a parallel run.
+    expect(
+      await screen.findByText("Історія з'явиться за кілька хвилин", {}, { timeout: 5000 }),
+    ).toBeInTheDocument();
   });
 
   it('starts Minecraft and shows the server error when it fails', async () => {

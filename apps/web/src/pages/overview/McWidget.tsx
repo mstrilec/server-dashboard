@@ -1,12 +1,10 @@
 import type { McState } from '@sd/shared';
 import { Link } from 'react-router';
-import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { StatusDot } from '../../components/glass/StatusDot';
 import { Window } from '../../components/glass/Window';
-import { Button } from '../../components/ui/button';
 import { formatUptime } from '../../lib/format';
 import { useNow } from '../../lib/time';
-import { restartWhat, stopWhat } from '../minecraft/McHeader';
+import { McActions } from '../minecraft/McActions';
 import { useMcAction } from '../minecraft/useMcAction';
 
 const STATUS_TEXT: Record<McState['status'], string> = {
@@ -72,55 +70,6 @@ function Players({ mc }: { mc: McState }) {
   );
 }
 
-function Actions({ mc }: { mc: McState }) {
-  const { pending, act } = useMcAction();
-  const busy = pending !== null;
-
-  if (mc.status === 'stopped' || mc.status === 'crashed') {
-    return (
-      <Button
-        variant="primary"
-        size="sm"
-        disabled={busy}
-        onClick={() => void act('start').catch(() => {})}
-      >
-        Запустити
-      </Button>
-    );
-  }
-  if (mc.status !== 'running' && mc.status !== 'starting') return null;
-
-  // Like the Minecraft page: restart waits for RCON, stop is always there.
-  return (
-    <>
-      <ConfirmDialog
-        trigger={
-          <Button size="sm" disabled={busy || mc.status !== 'running'}>
-            Перезапустити
-          </Button>
-        }
-        title="Перезапустити Minecraft?"
-        description={restartWhat(mc.online)}
-        confirmLabel="Перезапустити"
-        tone="danger"
-        onConfirm={() => act('restart')}
-      />
-      <ConfirmDialog
-        trigger={
-          <Button variant="primary" size="sm" disabled={busy}>
-            Зупинити
-          </Button>
-        }
-        title="Зупинити Minecraft?"
-        description={stopWhat(mc.online)}
-        confirmLabel="Зупинити"
-        tone="danger"
-        onConfirm={() => act('stop')}
-      />
-    </>
-  );
-}
-
 /** Server state, TPS, who is online and start / restart / stop. */
 export function McWidget({
   mc,
@@ -131,6 +80,7 @@ export function McWidget({
   index?: number;
   className?: string;
 }) {
+  const { pending, act } = useMcAction();
   const running = mc?.status === 'running';
   return (
     <Window
@@ -154,7 +104,7 @@ export function McWidget({
             </>
           )}
           <div className="mt-3 flex gap-2 empty:hidden">
-            <Actions mc={mc} />
+            <McActions mc={mc} pending={pending} onAction={act} size="sm" />
           </div>
         </div>
       )}

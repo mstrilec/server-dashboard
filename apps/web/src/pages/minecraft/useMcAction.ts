@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useToast } from '../../components/Toast';
 import { api } from '../../lib/api';
-import type { McAction } from './McHeader';
+import type { McAction } from './McActions';
 
 // Start and restart return before Minecraft has loaded (1–3 min): say it is under way.
 const DONE: Record<McAction, string> = {

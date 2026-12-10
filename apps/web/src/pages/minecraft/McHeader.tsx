@@ -1,12 +1,9 @@
 import type { McState } from '@sd/shared';
 import { useEffect, useState } from 'react';
-import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { StatusSquare } from '../../components/StatusSquare';
-import { Button } from '../../components/ui/button';
 import { cn } from '../../lib/cn';
-import { formatBytes, formatUptime, plural } from '../../lib/format';
-
-export type McAction = 'start' | 'stop' | 'restart';
+import { formatBytes, formatUptime } from '../../lib/format';
+import { McActions, type McAction } from './McActions';
 
 /** Fixed by the Minecraft compose file (deploy/minecraft). */
 const MC_PORT = 25588;
@@ -88,77 +85,6 @@ function Facts({ mc }: { mc: McState }) {
   );
 }
 
-export function stopWhat(online: number): string {
-  if (online === 0) return 'Світ збережеться. Запустити знову можна тут або на огляді.';
-  return `Зараз у грі ${online} ${plural(online, 'гравець', 'гравці', 'гравців')}. Світ збережеться, їх від'єднає.`;
-}
-
-export function restartWhat(online: number): string {
-  const back = 'Сервер завантажиться знову за кілька хвилин.';
-  if (online === 0) return `Світ збережеться. ${back}`;
-  return `Зараз у грі ${online} ${plural(online, 'гравець', 'гравці', 'гравців')}, їх від'єднає. ${back}`;
-}
-
-function Actions({
-  mc,
-  pending,
-  onAction,
-  phone,
-}: {
-  mc: McState;
-  pending: McAction | null;
-  onAction: (action: McAction) => Promise<void>;
-  phone: boolean;
-}) {
-  const busy = pending !== null;
-  const size = phone ? 'h-12! w-full text-sm' : undefined;
-
-  if (mc.status === 'stopped' || mc.status === 'crashed') {
-    return (
-      <Button
-        variant="primary"
-        className={size}
-        disabled={busy}
-        onClick={() => void onAction('start').catch(() => {})}
-      >
-        Запустити
-      </Button>
-    );
-  }
-  if (mc.status !== 'running' && mc.status !== 'starting') return null;
-
-  // Starting: RCON is not up yet, so a restart waits for it. Stop stays available: a
-  // broken RCON or a hung boot would otherwise leave the server stuck in «Запускається…».
-  return (
-    <>
-      <ConfirmDialog
-        trigger={
-          <Button className={size} disabled={busy || mc.status !== 'running'}>
-            Перезапустити
-          </Button>
-        }
-        title="Перезапустити Minecraft?"
-        description={restartWhat(mc.online)}
-        confirmLabel="Перезапустити"
-        tone="danger"
-        onConfirm={() => onAction('restart')}
-      />
-      <ConfirmDialog
-        trigger={
-          <Button variant="primary" className={size} disabled={busy}>
-            Зупинити
-          </Button>
-        }
-        title="Зупинити Minecraft?"
-        description={stopWhat(mc.online)}
-        confirmLabel="Зупинити"
-        tone="danger"
-        onConfirm={() => onAction('stop')}
-      />
-    </>
-  );
-}
-
 const hasFacts = (mc: McState) => mc.status !== 'missing' && mc.status !== 'unknown';
 
 /** Title, state, start/stop/restart and the facts row; on a phone the buttons go full width. */
@@ -187,7 +113,12 @@ export function McHeader({
           <StatusLine mc={mc} />
         </div>
         <div className="grid grid-cols-1 gap-2 empty:hidden">
-          <Actions mc={mc} pending={pending} onAction={onAction} phone />
+          <McActions
+            mc={mc}
+            pending={pending}
+            onAction={onAction}
+            className="h-12! w-full text-sm"
+          />
         </div>
         {hasFacts(mc) && <Facts mc={mc} />}
       </div>
@@ -200,7 +131,7 @@ export function McHeader({
         {title}
         <StatusLine mc={mc} />
         <span className="flex-1" />
-        <Actions mc={mc} pending={pending} onAction={onAction} phone={false} />
+        <McActions mc={mc} pending={pending} onAction={onAction} />
       </div>
       {hasFacts(mc) && <Facts mc={mc} />}
     </div>
