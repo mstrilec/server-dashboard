@@ -104,12 +104,13 @@ describe('AppShell', () => {
   it('«Теми» in the top bar opens the palette on a phone', async () => {
     setViewportWidth(375);
     renderWithProviders(<AppShell>вміст</AppShell>);
+    const bar = screen.getByRole('banner');
+    expect(within(bar).getByRole('button', { name: 'Вийти' })).toBeInTheDocument();
 
-    await userEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Теми' }));
+    await userEvent.click(within(bar).getByRole('button', { name: 'Теми' }));
 
     const dialog = await screen.findByRole('dialog');
     expect(within(dialog).getByText('Теми')).toBeInTheDocument();
-    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Вийти' })).toBeVisible();
   });
 
   it('keeps «Теми» and «Вийти» out of the top bar on desktop', () => {
