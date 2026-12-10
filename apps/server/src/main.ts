@@ -11,6 +11,7 @@ import { SmartService } from './disk/smart.js';
 import { LogIngestor } from './history/ingest.js';
 import { HistoryStore } from './history/store.js';
 import { createMetricsSource } from './metrics/collector.js';
+import { RestartScheduler } from './minecraft/schedule.js';
 import { McService } from './minecraft/service.js';
 import { isPortInUse } from './minecraft/port-check.js';
 import { TpsSampler } from './minecraft/tps.js';
@@ -102,6 +103,18 @@ const tpsSampler = new TpsSampler({
   },
 });
 
+const schedule = new RestartScheduler({
+  store: historyStore,
+  mc: minecraft,
+  rcon,
+  tz: config.timezone,
+  logger: {
+    debug: (obj, msg) => app.log.debug(obj, msg),
+    info: (obj, msg) => app.log.info(obj, msg),
+    warn: (obj, msg) => app.log.warn(obj, msg),
+  },
+});
+
 const app = await buildApp({
   config,
   metrics: { sampler, history },
@@ -113,8 +126,10 @@ const app = await buildApp({
   systemInfo,
   smart,
   history: historyStore,
+  schedule,
 });
 app.addHook('onClose', async () => {
+  schedule.stop(); // first: no restart step may run against closing services
   sampler.stop();
   smart.stop();
   minecraft.stopPolling();
@@ -139,4 +154,5 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 
 await app.listen({ port: config.port, host: config.host });
 tpsSampler.start();
+schedule.start();
 void ingestor.start().catch((err) => app.log.error({ err }, 'minecraft log ingestion failed'));

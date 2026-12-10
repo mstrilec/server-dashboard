@@ -11,6 +11,7 @@ import type { ContainerService } from './docker/containers.js';
 import { DockerUnavailableError } from './docker/errors.js';
 import type { HistoryStore } from './history/store.js';
 import type { SmartService } from './disk/smart.js';
+import type { RestartScheduler } from './minecraft/schedule.js';
 import type { McService } from './minecraft/service.js';
 import type { WorldService } from './minecraft/world.js';
 import type { MetricsHistory } from './metrics/history.js';
@@ -21,6 +22,7 @@ import { registerDiskRoutes } from './routes/disk.js';
 import { registerHistoryRoutes } from './routes/history.js';
 import { registerMinecraftRoutes } from './routes/minecraft.js';
 import { registerMetricsRoutes } from './routes/metrics.js';
+import { registerScheduleRoutes } from './routes/schedule.js';
 import { registerSystemRoutes } from './routes/system.js';
 import type { SystemInfo } from '@sd/shared';
 import { Hub } from './ws/hub.js';
@@ -40,6 +42,7 @@ export interface AppDeps {
   systemInfo?: () => Promise<SystemInfo>;
   smart?: SmartService;
   history?: HistoryStore;
+  schedule?: RestartScheduler;
 }
 
 async function registerWeb(app: FastifyInstance, webDist: string): Promise<void> {
@@ -94,6 +97,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   if (deps.systemInfo) await registerSystemRoutes(app, deps.systemInfo);
   if (deps.smart) await registerDiskRoutes(app, deps.smart);
   if (deps.history) await registerHistoryRoutes(app, deps.history);
+  if (deps.schedule) await registerScheduleRoutes(app, deps.schedule);
   if (deps.metrics && deps.containers && deps.docker) {
     await new Hub({
       containers: deps.containers,
