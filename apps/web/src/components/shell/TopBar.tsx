@@ -1,5 +1,5 @@
 import type { MetricsSnapshot } from '@sd/shared';
-import { Globe } from 'lucide-react';
+import { Globe, LogOut, Palette } from 'lucide-react';
 import type { ReactNode } from 'react';
 import { Link, NavLink } from 'react-router';
 import { cn } from '../../lib/cn';
@@ -7,6 +7,7 @@ import { formatBarClock, UI_TZ, useNow } from '../../lib/time';
 import { useMediaQuery } from '../../lib/use-media-query';
 import { useChannel, useConnection } from '../../lib/ws';
 import type { ShellTab } from './types';
+import { useLogout } from './useLogout';
 
 const pct = (part: number, whole: number) =>
   whole > 0 ? `${Math.round((part / whole) * 100)}%` : '—';
@@ -33,13 +34,17 @@ export function TopBar({
   tabs,
   world,
   character,
+  onOpenThemes,
 }: {
   tabs: readonly ShellTab[];
+  onOpenThemes: () => void;
   world?: ReactNode;
   character?: ReactNode;
 }) {
   const now = useNow();
   const wide = useMediaQuery('(min-width: 768px)');
+  const sideNav = useMediaQuery('(min-width: 1024px)');
+  const { logout, pending } = useLogout();
   const clock = <time className="text-tx tabular-nums">{formatBarClock(now, UI_TZ)}</time>;
 
   return (
@@ -79,6 +84,27 @@ export function TopBar({
           {character}
           {world ?? <Globe aria-hidden className="size-4 text-mut" />}
         </>
+      )}
+      {!sideNav && (
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            aria-label="Теми"
+            onClick={onOpenThemes}
+            className="grid size-9 place-items-center rounded-md text-mut hover:text-tx"
+          >
+            <Palette aria-hidden className="size-4" />
+          </button>
+          <button
+            type="button"
+            aria-label="Вийти"
+            disabled={pending}
+            onClick={() => void logout()}
+            className="grid size-9 place-items-center rounded-md text-mut hover:text-tx disabled:opacity-45"
+          >
+            <LogOut aria-hidden className="size-4" />
+          </button>
+        </div>
       )}
     </header>
   );

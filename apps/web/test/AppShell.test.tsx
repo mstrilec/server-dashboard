@@ -101,6 +101,25 @@ describe('AppShell', () => {
     client.close();
   });
 
+  it('«Теми» in the top bar opens the palette on a phone', async () => {
+    setViewportWidth(375);
+    renderWithProviders(<AppShell>вміст</AppShell>);
+
+    await userEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Теми' }));
+
+    const dialog = await screen.findByRole('dialog');
+    expect(within(dialog).getByText('Теми')).toBeInTheDocument();
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: 'Вийти' })).toBeVisible();
+  });
+
+  it('keeps «Теми» and «Вийти» out of the top bar on desktop', () => {
+    setViewportWidth(1280);
+    renderWithProviders(<AppShell>вміст</AppShell>);
+
+    expect(within(screen.getByRole('banner')).queryByRole('button', { name: 'Теми' })).toBeNull();
+    expect(within(screen.getByRole('banner')).queryByRole('button', { name: 'Вийти' })).toBeNull();
+  });
+
   it('«Теми» opens the theme palette', async () => {
     setViewportWidth(1280);
     renderWithProviders(<AppShell>вміст</AppShell>);

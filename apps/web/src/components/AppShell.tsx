@@ -56,7 +56,12 @@ export function AppShell({
   return (
     <div className="min-h-dvh">
       <Wallpaper />
-      <TopBar tabs={TABS} world={world} character={character} />
+      <TopBar
+        tabs={TABS}
+        world={world}
+        character={character}
+        onOpenThemes={() => setPaletteOpen(true)}
+      />
       {desktop && <SideNav tabs={TABS} onOpenThemes={() => setPaletteOpen(true)} />}
       <Dock tabs={TABS} />
       <main
