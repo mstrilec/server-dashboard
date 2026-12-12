@@ -158,6 +158,43 @@ describe('TpsSampler', () => {
     t.sampler.stop();
   });
 
+  it('survives failing store writes: warns once per failure streak and keeps sampling', async () => {
+    const t = setup();
+    let broken = true;
+    t.store.recordTps.mockImplementation(() => {
+      if (broken) throw new Error('SQLITE_BUSY');
+    });
+    t.sampler.start();
+    await t.advance(3 * MINUTE);
+    expect(t.send).toHaveBeenCalledTimes(3);
+    expect(t.logger.warn).toHaveBeenCalledTimes(1);
+    expect(t.logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ err: expect.any(Error) }),
+      'tps sample could not be stored',
+    );
+    broken = false;
+    await t.advance(MINUTE);
+    expect(t.logger.warn).toHaveBeenCalledTimes(1);
+    broken = true;
+    await t.advance(MINUTE);
+    expect(t.logger.warn).toHaveBeenCalledTimes(2);
+    t.sampler.stop();
+  });
+
+  it('a failing prune is caught too and retried on the next sample', async () => {
+    const t = setup();
+    t.store.pruneTps.mockImplementationOnce(() => {
+      throw new Error('disk I/O error');
+    });
+    t.sampler.start();
+    await t.advance(MINUTE);
+    expect(t.logger.warn).toHaveBeenCalledTimes(1);
+    await t.advance(MINUTE);
+    expect(t.store.pruneTps).toHaveBeenCalledTimes(2);
+    expect(t.store.recordTps).toHaveBeenCalledTimes(2);
+    t.sampler.stop();
+  });
+
   it('prunes 30 days back at most once an hour', async () => {
     const t = setup();
     t.sampler.start();

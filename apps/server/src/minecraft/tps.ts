@@ -49,6 +49,8 @@ export class TpsSampler {
   private timer: NodeJS.Timeout | null = null;
   private running = false;
   private failing = false;
+  /** Store writes failing (locked or broken DB): warned once per streak, like RCON failures. */
+  private storeFailing = false;
   private lastPrune: number | null = null;
 
   constructor(private readonly deps: TpsSamplerDeps) {}
@@ -68,9 +70,11 @@ export class TpsSampler {
   /** A timeout chain: the next wait starts only after the previous sample finished. */
   private schedule(): void {
     this.timer = setTimeout(() => {
-      void this.sample().finally(() => {
-        if (this.running) this.schedule();
-      });
+      void this.sample()
+        .catch((err: unknown) => this.deps.logger?.warn({ err }, 'tps sample failed'))
+        .finally(() => {
+          if (this.running) this.schedule();
+        });
     }, this.deps.intervalMs ?? INTERVAL_MS);
     this.timer.unref();
   }
@@ -105,16 +109,25 @@ export class TpsSampler {
     for (const e of entries) {
       if (e.tps < worst.tps || (e.tps === worst.tps && e.mspt > worst.mspt)) worst = e;
     }
-    store.recordTps({
-      at: now,
-      tps: overworld.tps,
-      mspt: overworld.mspt,
-      worstDim: worst.dim,
-      worstTps: worst.tps,
-    });
-    if (this.lastPrune === null || now - this.lastPrune >= PRUNE_EVERY_MS) {
-      this.lastPrune = now;
-      store.pruneTps(now - KEEP_MS);
+    try {
+      store.recordTps({
+        at: now,
+        tps: overworld.tps,
+        mspt: overworld.mspt,
+        worstDim: worst.dim,
+        worstTps: worst.tps,
+      });
+      if (this.lastPrune === null || now - this.lastPrune >= PRUNE_EVERY_MS) {
+        store.pruneTps(now - KEEP_MS);
+        this.lastPrune = now;
+      }
+    } catch (err) {
+      if (!this.storeFailing) {
+        this.storeFailing = true;
+        logger?.warn({ err }, 'tps sample could not be stored');
+      }
+      return;
     }
+    this.storeFailing = false;
   }
 }
