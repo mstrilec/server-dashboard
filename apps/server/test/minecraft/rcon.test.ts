@@ -13,7 +13,10 @@ function packet(id: number, type: number, body: string): Buffer {
   return out;
 }
 
-/** Minimal Minecraft-style RCON server: auth with password "pw", echoes `reply:<cmd>`. */
+/**
+ * Minimal Minecraft-style RCON server: auth with password "pw", echoes `reply:<cmd>`;
+ * never answers `hang`.
+ */
 function fakeServer(port = 0): Promise<{ server: Server; port: number }> {
   return new Promise((resolve) => {
     const server = createServer((sock) => {
@@ -28,7 +31,7 @@ function fakeServer(port = 0): Promise<{ server: Server; port: number }> {
           const body = buf.subarray(12, 4 + len - 2).toString('utf8');
           buf = buf.subarray(4 + len);
           if (type === 3) sock.write(packet(body === 'pw' ? id : -1, 2, ''));
-          else if (type === 2) sock.write(packet(id, 0, `reply:${body}`));
+          else if (type === 2 && body !== 'hang') sock.write(packet(id, 0, `reply:${body}`));
         }
       });
     });
@@ -62,6 +65,18 @@ describe('createRcon', () => {
     const again = await fakeServer(port);
     servers.push(again.server);
     await expect(rcon.send('list')).resolves.toBe('reply:list');
+    await rcon.close();
+  });
+
+  it('a per-call timeoutMs overrides the default timeout', async () => {
+    const { server, port } = await fakeServer();
+    servers.push(server);
+    const rcon = createRcon({ host: '127.0.0.1', port, password: 'pw' });
+    const started = Date.now();
+    // the default is 10 s, longer than this test's own 5 s limit
+    await expect(rcon.send('hang', { timeoutMs: 100 })).rejects.toBeInstanceOf(Error);
+    expect(Date.now() - started).toBeLessThan(3_000);
+    await expect(rcon.send('list', { timeoutMs: 60_000 })).resolves.toBe('reply:list');
     await rcon.close();
   });
 

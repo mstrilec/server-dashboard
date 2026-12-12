@@ -1,6 +1,8 @@
 import { useQueryClient } from '@tanstack/react-query';
 import { useId, useState, type FormEvent } from 'react';
 import { useLocation, useNavigate } from 'react-router';
+import { Wallpaper } from '../components/glass/Wallpaper';
+import { Window } from '../components/glass/Window';
 import { Button } from '../components/ui/button';
 import { Input } from '../components/ui/input';
 import { api, ApiRequestError } from '../lib/api';
@@ -38,12 +40,10 @@ export function Login() {
   };
 
   return (
-    <main className="flex min-h-dvh flex-col px-6 pt-[18vh] pb-10">
-      <div className="mx-auto w-full max-w-[320px]">
-        <h1 className="font-display text-[34px] leading-none font-bold">strlts</h1>
-        <p className="mt-3 text-mute">Панель домашнього сервера</p>
-
-        <form onSubmit={(e) => void submit(e)} className="mt-10 flex flex-col" noValidate>
+    <main className="flex min-h-dvh items-center justify-center px-6 py-10">
+      <Wallpaper />
+      <Window className="w-full max-w-[340px]">
+        <form onSubmit={(e) => void submit(e)} className="flex flex-col" noValidate>
           {/* Lets password managers file the password under a name. */}
           <input
             type="text"
@@ -53,13 +53,14 @@ export function Login() {
             readOnly
             hidden
           />
-          <label htmlFor={fieldId} className="mb-1.5 text-[13px] text-mute">
-            Пароль
+          <label htmlFor={fieldId} className="mb-2 text-[13px] text-sub">
+            strlts login:
           </label>
           <Input
             id={fieldId}
             type="password"
             name="password"
+            aria-label="Пароль"
             autoComplete="current-password"
             autoFocus
             required
@@ -68,14 +69,14 @@ export function Login() {
             aria-invalid={error ? true : undefined}
             aria-describedby={error ? errorId : undefined}
           />
-          <p id={errorId} className="mt-2 min-h-5 text-[13px] text-red-text">
+          <p id={errorId} className="mt-2 min-h-5 text-[13px] text-bad">
             {error && <span role="alert">{error}</span>}
           </p>
           <Button type="submit" variant="primary" disabled={pending} className="mt-3 self-start">
             {pending ? 'Входжу…' : 'Увійти'}
           </Button>
         </form>
-      </div>
+      </Window>
     </main>
   );
 }

@@ -84,6 +84,18 @@ RAM — `free -b`, температура — `sensors` або `/sys/class/hwmon
 вільними, тому `Used + Avail` менше за `1B-blocks`). Якщо диск показує «—», то файл
 `/host/etc/os-release` у контейнері не читається.
 
+**Перевірки v2.** Без сесії ці шляхи теж віддають `401`:
+
+```sh
+for p in /api/system /api/disk/smart '/api/history/players?range=all' /api/minecraft/schedule; do
+  curl -s -o /dev/null -w "$p %{http_code}\n" "http://127.0.0.1:8090$p"   # 401
+done
+docker compose -f deploy/compose.yml logs dashboard | grep 'minecraft log backfill done'
+```
+
+Рядок backfill з'являється при першому старті. Через годину роботи Minecraft графік TPS має
+близько 60 точок.
+
 ## Кроки власника (потрібен sudo)
 
 Ці дві команди виконує власник сам.
@@ -128,6 +140,95 @@ tailscale debug prefs | grep -i operator
 Має бути порожньо або `"OperatorUser": ""`. Оператор може без sudo змінювати `serve`/`funnel`,
 тобто відкрити панель (чи що завгодно) в інтернет. Якщо там стоїть `maksym`, прибери:
 `sudo tailscale set --operator=`.
+
+## Змінні середовища v2
+
+Дві змінні налаштовуються в `deploy/.env`; якщо змінної немає або вона порожня, діє типове
+значення. У `deploy/.env.example` вони закоментовані з типовими значеннями.
+
+| Змінна      | Типово        | Що означає                                                                         |
+| ----------- | ------------- | ---------------------------------------------------------------------------------- |
+| `TIMEZONE`  | `Europe/Kyiv` | Часовий пояс (IANA) для інтерфейсу, neofetch і розкладу нічного перезапуску.       |
+| `MC_LOG_TZ` | `UTC`         | Часовий пояс міток часу в журналах Minecraft (`latest.log`); потрібен для історії. |
+
+`SMART_PATH` (`/smart/nvme0.json`) через `.env` не змінюється: він жорстко заданий у блоці
+`environment:` у `deploy/compose.yml` (той блок перекриває `env_file`) разом із томом
+`/var/lib/strlts-smart:/smart:ro`. Щоб змінити шлях, правлять обидва місця в `compose.yml`.
+
+Інші змінні (`DATA_DIR`, `MC_DATA_DIR`, `HOST_ROOT`) теж задані в `compose.yml`: `/data`, `/mc`,
+`/host`.
+
+## SMART
+
+Хостовий таймер `strlts-smart.timer` раз на годину (і через 2 хвилини після завантаження)
+знімає `smartctl --json=c -a /dev/nvme0` у `/var/lib/strlts-smart/nvme0.json`. Панель читає
+цей файл через том `/var/lib/strlts-smart:/smart:ro` (`SMART_PATH=/smart/nvme0.json`).
+Контейнер до диска доступу не має. Файл пишеться атомарно (спершу `.tmp`, потім `mv`).
+
+Встановлення (потрібен sudo; ставить `smartmontools`, вимикає `smartd`, вмикає таймер і
+одразу знімає перший звіт):
+
+```sh
+sudo bash ~/server-dashboard/deploy/smart/install.sh
+```
+
+Перевірка:
+
+```sh
+systemctl status strlts-smart.timer
+ls -l /var/lib/strlts-smart/nvme0.json
+```
+
+Поки скрипт не запускали, каталогу на хості немає: Docker створює його порожнім при першому
+старті панелі, і вікно SMART показує «SMART не налаштовано». Це нормальний стан до
+встановлення.
+
+`smartd` вимкнено навмисно: фонова служба нам не потрібна, знімок робить лише цей таймер.
+
+Відкат (прибирає таймер, юніти й `/var/lib/strlts-smart`; пакет `smartmontools` лишається,
+команду можна запускати повторно):
+
+```sh
+sudo bash ~/server-dashboard/deploy/smart/install.sh --rollback
+```
+
+## Нічний перезапуск Minecraft
+
+Панель сама перезапускає Minecraft щоночі. Як це відбувається:
+
+1. За 5 хвилин, за 1 хвилину і за 10 секунд до перезапуску в чат йдуть попередження (RCON `say`).
+2. Далі `save-all flush`. Якщо збереження не вдалося, перезапуск **скасовується**, а в чат іде
+   «Перезапуск скасовано».
+3. Звичайний перезапуск контейнера через панель (як кнопка «перезапустити»), потім панель чекає
+   до 15 хвилин, доки сервер стане здоровим.
+
+Налаштування: у панелі, вікно Minecraft → «нічний перезапуск» (час і вимикач). Типово 05:00 за
+Києвом. Налаштування лежить у `/data/mc-history.db`.
+
+- Пропущений запуск не навздоганяється: якщо панель була вимкнена о 05:00, цієї ночі перезапуску
+  не буде.
+- Якщо панель перезапустили посеред відліку, Minecraft **не** перезапуститься.
+- Вимкнути: перемикач у тому ж вікні панелі.
+
+## Історія Minecraft
+
+Панель збирає історію гравців і TPS:
+
+- читає журнали з `/mc/logs` (том `/mc` лише для читання, він уже підключений);
+- при першому старті один раз робить backfill старих `*.log.gz`; у логах панелі з'являється
+  рядок `minecraft log backfill done` з кількістю подій (`events`);
+- поки Minecraft працює, щохвилини записує TPS (зберігається 30 днів);
+- усе лежить у `/data/mc-history.db` (том `dashboard-data`).
+
+Перебудувати історію з нуля: зупинити панель, видалити `mc-history.db*` з тому `dashboard-data`
+і запустити знову: backfill пройде заново. Це також скидає налаштування нічного перезапуску
+до 05:00.
+
+```sh
+docker compose -f deploy/compose.yml stop dashboard
+docker run --rm -v server-dashboard_dashboard-data:/data alpine sh -c 'rm -f /data/mc-history.db*'
+docker compose -f deploy/compose.yml up -d dashboard
+```
 
 ## Оновлення
 

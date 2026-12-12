@@ -32,7 +32,7 @@ async function errorMessage(res: Response): Promise<string> {
  */
 export async function api<T>(
   path: string,
-  init: { method?: 'GET' | 'POST'; body?: unknown } = {},
+  init: { method?: 'GET' | 'POST' | 'PUT'; body?: unknown } = {},
 ): Promise<T> {
   const hasBody = init.body !== undefined;
   let res: Response;

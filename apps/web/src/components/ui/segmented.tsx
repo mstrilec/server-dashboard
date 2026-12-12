@@ -24,7 +24,7 @@ export function Segmented<V extends string>({
       onValueChange={(next) => {
         if (next) onValueChange(next as V);
       }}
-      className={cn('flex rounded-md bg-console p-[3px]', className)}
+      className={cn('flex rounded-md bg-bg2 p-[3px]', className)}
       {...aria}
     >
       {options.map((o) => (
@@ -32,9 +32,9 @@ export function Segmented<V extends string>({
           key={o.value}
           value={o.value}
           className={cn(
-            'flex-1 rounded-sm px-2 py-1.5 text-[13px] text-mute touch:min-h-11',
-            'transition-colors duration-150 hover:text-text',
-            'data-[state=on]:bg-control data-[state=on]:text-text',
+            'flex-1 rounded-sm px-2 py-1.5 text-[13px] text-mut touch:min-h-11',
+            'transition-colors duration-150 hover:text-tx',
+            'data-[state=on]:bg-s0 data-[state=on]:text-tx',
           )}
         >
           {o.label}

@@ -1,7 +1,12 @@
 import { Rcon as RconClient } from 'rcon-client';
 
+export interface RconSendOptions {
+  /** Overrides RCON_TIMEOUT_MS for this command (counted from when it is queued). */
+  timeoutMs?: number;
+}
+
 export interface Rcon {
-  send(cmd: string): Promise<string>;
+  send(cmd: string, opts?: RconSendOptions): Promise<string>;
   close(): Promise<void>;
 }
 
@@ -29,7 +34,7 @@ export function createRcon(cfg: RconConfig): Rcon {
   };
 
   return {
-    async send(cmd) {
+    async send(cmd, opts) {
       const c = (client ??= new RconClient({
         ...cfg,
         timeout: RCON_TIMEOUT_MS,
@@ -37,7 +42,10 @@ export function createRcon(cfg: RconConfig): Rcon {
         reconnect: false,
       }));
       try {
-        return await c.send(cmd);
+        return await c.send(
+          cmd,
+          opts?.timeoutMs !== undefined ? { timeout: opts.timeoutMs } : undefined,
+        );
       } catch (err) {
         discard(c);
         throw err;

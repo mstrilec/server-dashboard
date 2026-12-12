@@ -19,6 +19,7 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm lint
+      - run: shellcheck deploy/smart/install.sh
       - run: pnpm exec prettier --check .
       - run: pnpm typecheck
       - run: pnpm test

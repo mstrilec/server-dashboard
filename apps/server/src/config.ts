@@ -16,12 +16,34 @@ export interface Config {
    */
   hostRoot: string;
   dataDir: string;
-  topologyConfigPath: string;
   webDist: string | null;
+  /** IANA zone shown in neofetch and used for schedules. */
+  timezone: string;
+  /** Zone of the timestamps in Minecraft's latest.log. */
+  mcLogTz: string;
+  /** SMART report JSON for the NVMe drive. */
+  smartPath: string;
 }
 
 const port = z.coerce.number().int().min(1).max(65535);
 const nonEmpty = z.string().min(1);
+
+function isTimeZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+/** An IANA zone `Intl` knows; a typo would otherwise throw later, deep in scheduling or log parsing. */
+const timeZone = (fallback: string) =>
+  nonEmpty
+    .refine(isTimeZone, {
+      error: (issue) =>
+        `невідомий часовий пояс «${String(issue.input)}» (потрібна IANA-назва, напр. Europe/Kyiv або UTC)`,
+    })
+    .default(fallback);
 
 const EnvSchema = z.object({
   PORT: port.default(8090),
@@ -41,8 +63,10 @@ const EnvSchema = z.object({
   MC_DATA_DIR: nonEmpty.default('/mc'),
   HOST_ROOT: nonEmpty.default('/host'),
   DATA_DIR: nonEmpty.default('/data'),
-  TOPOLOGY_CONFIG: nonEmpty.default('/config/dashboard.config.json'),
   WEB_DIST: z.string().optional(),
+  TIMEZONE: timeZone('Europe/Kyiv'),
+  MC_LOG_TZ: timeZone('UTC'),
+  SMART_PATH: nonEmpty.default('/smart/nvme0.json'),
 });
 
 /** Throws one Error naming every missing or invalid variable. */
@@ -75,7 +99,9 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     mcDataDir: e.MC_DATA_DIR,
     hostRoot: e.HOST_ROOT,
     dataDir: e.DATA_DIR,
-    topologyConfigPath: e.TOPOLOGY_CONFIG,
     webDist: e.WEB_DIST ?? null,
+    timezone: e.TIMEZONE,
+    mcLogTz: e.MC_LOG_TZ,
+    smartPath: e.SMART_PATH,
   };
 }

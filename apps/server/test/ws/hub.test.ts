@@ -365,11 +365,11 @@ describe('ws hub minecraft channel', () => {
     const other = await open();
     send(a.ws, { type: 'subscribe', channel: 'logs:mc1' });
     await settle();
-    mc.emit('echo', ['[Панель] op Oleh', 'Made Oleh a server operator']);
+    mc.emit('echo', ['[Панель] op Alex', 'Made Alex a server operator']);
     expect(await a.next()).toEqual({
       type: 'log',
       containerId: 'mc1',
-      lines: ['[Панель] op Oleh', 'Made Oleh a server operator'],
+      lines: ['[Панель] op Alex', 'Made Alex a server operator'],
     });
     await settle();
     expect(other.msgs).toEqual([]);

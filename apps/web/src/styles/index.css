@@ -1,33 +1,30 @@
 @import 'tailwindcss';
 @import './tokens.css';
+@import './motion.css';
 
 @custom-variant touch (@media (pointer: coarse));
 
 @theme inline {
   --color-*: initial;
   --color-bg: var(--bg);
-  --color-raise: var(--raise);
-  --color-raise-2: var(--raise-2);
+  --color-bg2: var(--bg2);
+  --color-s0: var(--s0);
+  --color-s1: var(--s1);
   --color-line: var(--line);
-  --color-wire: var(--wire);
-  --color-text: var(--text);
-  --color-mute: var(--mute);
-  --color-lamp: var(--lamp);
-  --color-moss: var(--moss);
-  --color-red: var(--red);
-  --color-console: var(--console);
-  --color-control: var(--control);
-  --color-control-hover: var(--control-hover);
-  --color-lamp-hover: var(--lamp-hover);
-  --color-on-lamp: var(--on-lamp);
-  --color-red-text: var(--red-text);
-  --color-hub-line: var(--hub-line);
-  --color-console-text: var(--console-text);
-  --color-console-dim: var(--console-dim);
+  --color-tx: var(--tx);
+  --color-sub: var(--sub);
+  --color-mut: var(--mut);
+  --color-ac: var(--ac);
+  --color-ac2: var(--ac2);
+  --color-ok: var(--ok);
+  --color-warn: var(--warn);
+  --color-bad: var(--bad);
+  --color-info: var(--info);
+  --color-c2: var(--c2);
+  --color-glass: var(--glass);
   --color-transparent: transparent;
 
-  --font-sans: 'Golos Text', system-ui, sans-serif;
-  --font-display: 'Unbounded', 'Golos Text', system-ui, sans-serif;
+  --font-sans: 'JetBrains Mono', ui-monospace, monospace;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
   /* Radii by hierarchy: small controls 6, buttons 8, nodes 10, large panels 12. */
@@ -42,7 +39,7 @@
 @layer base {
   html {
     background: var(--bg);
-    color: var(--text);
+    color: var(--tx);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -webkit-tap-highlight-color: transparent;
@@ -55,13 +52,13 @@
   }
 
   :focus-visible {
-    outline: 2px solid var(--lamp);
+    outline: 2px solid var(--ac);
     outline-offset: 2px;
   }
 
   ::selection {
-    background: var(--lamp);
-    color: var(--on-lamp);
+    background: var(--ac);
+    color: var(--on-ac);
   }
 }
 

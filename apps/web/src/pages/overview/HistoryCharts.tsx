@@ -1,6 +1,7 @@
 import type { MetricsPoint } from '@sd/shared';
 import { useQuery } from '@tanstack/react-query';
 import { CartesianGrid, Line, LineChart, Tooltip, XAxis, YAxis, type AxisDomain } from 'recharts';
+import { Window } from '../../components/glass/Window';
 import { api } from '../../lib/api';
 
 const GB = 1024 ** 3;
@@ -10,7 +11,7 @@ const REFRESH_MS = 60_000;
 const time = (at: number) =>
   new Date(at).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
 
-const AXIS_TICK = { fill: 'var(--mute)', fontSize: 11 };
+const AXIS_TICK = { fill: 'var(--mut)', fontSize: 11 };
 
 interface Row {
   at: number;
@@ -37,8 +38,8 @@ function ChartTooltip({
   const row = payload?.[0]?.payload;
   if (!active || !row || row.value === null) return null;
   return (
-    <div className="rounded-sm border border-line bg-raise-2 px-2.5 py-1.5 text-xs">
-      <div className="text-mute tabular-nums">{time(row.at)}</div>
+    <div className="rounded-md border border-line bg-s1 px-2.5 py-1.5 text-xs">
+      <div className="text-mut tabular-nums">{time(row.at)}</div>
       <div className="font-semibold tabular-nums">
         {series.format(row.value)} {series.unit}
       </div>
@@ -50,7 +51,7 @@ function Chart({ series }: { series: Series }) {
   const hasData = series.rows.some((r) => r.value !== null);
   return (
     <figure className="min-w-0">
-      <figcaption className="mb-2 text-[13px] text-mute">
+      <figcaption className="mb-2 text-[12px] text-mut">
         {series.label}, {series.unit}
       </figcaption>
       {hasData ? (
@@ -83,30 +84,38 @@ function Chart({ series }: { series: Series }) {
             tickCount={3}
           />
           <Tooltip
-            cursor={{ stroke: 'var(--wire)', strokeWidth: 1 }}
+            cursor={{ stroke: 'var(--line)', strokeWidth: 1 }}
             content={(props) => <ChartTooltip {...props} series={series} />}
             isAnimationActive={false}
           />
           <Line
             type="monotone"
             dataKey="value"
-            stroke="var(--lamp)"
+            stroke="var(--ac)"
             strokeWidth={1.5}
             dot={false}
-            activeDot={{ r: 3, fill: 'var(--lamp)', stroke: 'none' }}
+            activeDot={{ r: 3, fill: 'var(--ac)', stroke: 'none' }}
             isAnimationActive={false}
             connectNulls={false}
           />
         </LineChart>
       ) : (
-        <p className="flex h-[120px] items-center text-[13px] text-mute">Датчик не дає даних</p>
+        <p className="flex h-[120px] items-center text-[13px] text-mut">датчик не дає даних</p>
       )}
     </figure>
   );
 }
 
-/** CPU, memory and temperature over the last 24 hours, under the schema. */
-export function HistoryCharts({ memoryTotalBytes }: { memoryTotalBytes: number | null }) {
+/** CPU, memory and temperature over the last 24 hours, in their own window. */
+export function HistoryCharts({
+  memoryTotalBytes,
+  index,
+  className,
+}: {
+  memoryTotalBytes: number | null;
+  index?: number;
+  className?: string;
+}) {
   const history = useQuery({
     queryKey: ['metrics-history'],
     queryFn: () => api<MetricsPoint[]>('/api/metrics/history'),
@@ -119,30 +128,30 @@ export function HistoryCharts({ memoryTotalBytes }: { memoryTotalBytes: number |
     body = null;
   } else if (history.isError) {
     body = (
-      <p className="text-[13px] text-mute">
+      <p className="text-[13px] text-mut">
         {history.error.message}. Історію не вдалося завантажити.
       </p>
     );
   } else if (points.length < 2) {
-    body = <p className="text-[13px] text-mute">Історія з'явиться за кілька хвилин</p>;
+    body = <p className="text-[13px] text-mut">Історія з'явиться за кілька хвилин</p>;
   } else {
     const series: Series[] = [
       {
-        label: 'CPU',
+        label: 'cpu',
         unit: '%',
         rows: points.map((p) => ({ at: p.at, value: p.cpu })),
         format: (v) => String(Math.round(v)),
         domain: [0, 100],
       },
       {
-        label: "Пам'ять",
+        label: "пам'ять",
         unit: 'GB',
         rows: points.map((p) => ({ at: p.at, value: p.memUsedBytes / GB })),
         format: (v) => String(v < 10 ? Number(v.toFixed(1)) : Math.round(v)),
         domain: [0, memoryTotalBytes ? Math.ceil(memoryTotalBytes / GB) : 'auto'],
       },
       {
-        label: 'Температура',
+        label: 'температура',
         unit: '°C',
         rows: points.map((p) => ({ at: p.at, value: p.tempC })),
         format: (v) => String(Math.round(v)),
@@ -159,11 +168,8 @@ export function HistoryCharts({ memoryTotalBytes }: { memoryTotalBytes: number |
   }
 
   return (
-    <section aria-labelledby="history-title" className="flex flex-col gap-3">
-      <h2 id="history-title" className="text-sm font-semibold">
-        За 24 години
-      </h2>
+    <Window title="за 24 години" index={index} className={className}>
       {body}
-    </section>
+    </Window>
   );
 }

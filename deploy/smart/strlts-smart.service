@@ -1,0 +1,13 @@
+[Unit]
+Description=SMART-звіт NVMe для панелі strlts
+
+[Service]
+Type=oneshot
+# Біти 0-1 коду smartctl = помилка відкриття / команди; інші біти — прапорці стану диска,
+# файл у такому разі все одно пишеться.
+ExecStart=/bin/sh -c 'smartctl --json=c -a /dev/nvme0 > /var/lib/strlts-smart/nvme0.json.tmp; rc=$?; [ $((rc & 3)) -eq 0 ] && mv -f /var/lib/strlts-smart/nvme0.json.tmp /var/lib/strlts-smart/nvme0.json'
+UMask=0022
+ProtectSystem=strict
+ReadWritePaths=/var/lib/strlts-smart
+PrivateNetwork=yes
+NoNewPrivileges=yes

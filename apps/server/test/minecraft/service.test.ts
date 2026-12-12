@@ -24,6 +24,9 @@ function container(over: Partial<ContainerSummary> = {}): ContainerSummary {
     startedAt: '2026-12-09T10:00:00Z',
     exitCode: null,
     memoryBytes: 3_000,
+    cpuPercent: null,
+    rxBps: null,
+    txBps: null,
     protected: false,
     kind: 'minecraft',
     ...over,
@@ -105,7 +108,7 @@ describe('McService status', () => {
     const { mc, sent } = setup({ rcon: refuse });
     expect((await mc.refresh()).status).toBe('starting');
     await expect(mc.command('list')).rejects.toBeInstanceOf(McNotReadyError);
-    await expect(mc.op('Oleh')).rejects.toBeInstanceOf(McNotReadyError);
+    await expect(mc.op('Alex')).rejects.toBeInstanceOf(McNotReadyError);
     expect(sent.every((c) => c === 'list')).toBe(true);
   });
 
@@ -118,16 +121,16 @@ describe('McService status', () => {
 
   it('running with RCON answering builds players, op flags, tps, memory', async () => {
     const { mc } = setup({
-      ops: ['oleh'],
+      ops: ['alex'],
       rcon: (cmd) => {
-        if (cmd === 'list') return 'There are 2 of a max of 20 players online: Oleh, Ivan';
-        if (cmd === 'data get entity Oleh Pos')
-          return 'Oleh has the following entity data: [1.5d, 64.0d, -3.25d]';
-        if (cmd === 'data get entity Oleh Dimension')
-          return 'Oleh has the following entity data: "minecraft:the_nether"';
-        if (cmd === 'data get entity Ivan Pos') throw new Error('boom'); // one failure must not drop the poll
-        if (cmd === 'data get entity Ivan Dimension')
-          return 'Ivan has the following entity data: "minecraft:overworld"';
+        if (cmd === 'list') return 'There are 2 of a max of 20 players online: Alex, Steve_02';
+        if (cmd === 'data get entity Alex Pos')
+          return 'Alex has the following entity data: [1.5d, 64.0d, -3.25d]';
+        if (cmd === 'data get entity Alex Dimension')
+          return 'Alex has the following entity data: "minecraft:the_nether"';
+        if (cmd === 'data get entity Steve_02 Pos') throw new Error('boom'); // one failure must not drop the poll
+        if (cmd === 'data get entity Steve_02 Dimension')
+          return 'Steve_02 has the following entity data: "minecraft:overworld"';
         if (cmd === 'neoforge tps') return 'Overall: Mean tick time: 10.0 ms. Mean TPS: 20.0';
         return '';
       },
@@ -137,8 +140,8 @@ describe('McService status', () => {
     expect(s.online).toBe(2);
     expect(s.max).toBe(20);
     expect(s.players).toEqual([
-      { name: 'Oleh', op: true, dimension: 'minecraft:the_nether', pos: { x: 1, y: 64, z: -4 } },
-      { name: 'Ivan', op: false, dimension: 'minecraft:overworld', pos: null },
+      { name: 'Alex', op: true, dimension: 'minecraft:the_nether', pos: { x: 1, y: 64, z: -4 } },
+      { name: 'Steve_02', op: false, dimension: 'minecraft:overworld', pos: null },
     ]);
     expect(s.tps).toBe(20);
     expect(s.memoryBytes).toBe(3_000);
@@ -152,13 +155,13 @@ describe('McService status', () => {
       ops: new Error('ENOENT'),
       rcon: (cmd) => {
         if (cmd === 'neoforge tps') throw new Error('x');
-        return 'There are 1 of a max of 20 players online: Oleh';
+        return 'There are 1 of a max of 20 players online: Alex';
       },
     });
     const s = await mc.refresh();
     expect(s.status).toBe('running');
     expect(s.tps).toBeNull();
-    expect(s.players[0]).toMatchObject({ name: 'Oleh', op: false });
+    expect(s.players[0]).toMatchObject({ name: 'Alex', op: false });
   });
 
   it('emits state only on change', async () => {
@@ -317,10 +320,10 @@ describe('McService without Docker', () => {
   it('commands and actions fail with DockerUnavailableError -> 503', async () => {
     const s = setup();
     s.containers.findByKind.mockRejectedValue(new DockerUnavailableError());
-    await expect(s.mc.op('Oleh')).rejects.toBeInstanceOf(DockerUnavailableError);
+    await expect(s.mc.op('Alex')).rejects.toBeInstanceOf(DockerUnavailableError);
     await expect(s.mc.start()).rejects.toBeInstanceOf(DockerUnavailableError);
     const { app, headers } = await buildLoggedInApp({ minecraft: s.mc });
-    for (const url of ['/api/minecraft/start', '/api/minecraft/players/Oleh/op']) {
+    for (const url of ['/api/minecraft/start', '/api/minecraft/players/Alex/op']) {
       const res = await app.inject({ method: 'POST', url, headers, payload: {} });
       expect(res.statusCode).toBe(503);
       expect(res.json()).toEqual({
@@ -337,11 +340,11 @@ describe('McService without Docker', () => {
 
 describe('McService under lag', () => {
   const answering: Handler = (cmd) => {
-    if (cmd === 'list') return 'There are 1 of a max of 20 players online: Oleh';
-    if (cmd === 'data get entity Oleh Pos')
-      return 'Oleh has the following entity data: [1d, 2d, 3d]';
-    if (cmd === 'data get entity Oleh Dimension')
-      return 'Oleh has the following entity data: "minecraft:overworld"';
+    if (cmd === 'list') return 'There are 1 of a max of 20 players online: Alex';
+    if (cmd === 'data get entity Alex Pos')
+      return 'Alex has the following entity data: [1d, 2d, 3d]';
+    if (cmd === 'data get entity Alex Dimension')
+      return 'Alex has the following entity data: "minecraft:overworld"';
     if (cmd === 'neoforge tps') return 'Overall: Mean tick time: 10.0 ms. Mean TPS: 20.0';
     return '';
   };
@@ -451,15 +454,15 @@ describe('McService actions', () => {
   it('op() sends the command and echoes the reply', async () => {
     const { mc, sent } = setup({
       rcon: (cmd) =>
-        cmd === 'op Oleh'
-          ? 'Made Oleh a server operator'
+        cmd === 'op Alex'
+          ? 'Made Alex a server operator'
           : 'There are 0 of a max of 20 players online: ',
     });
     const echoes: string[][] = [];
     mc.on('echo', (l: string[]) => echoes.push(l));
-    await expect(mc.op('Oleh')).resolves.toBe('Made Oleh a server operator');
-    expect(sent).toContain('op Oleh');
-    expect(echoes).toEqual([['[Панель] op Oleh', 'Made Oleh a server operator']]);
+    await expect(mc.op('Alex')).resolves.toBe('Made Alex a server operator');
+    expect(sent).toContain('op Alex');
+    expect(echoes).toEqual([['[Панель] op Alex', 'Made Alex a server operator']]);
   });
 
   it('command() strips formatting and normalises the slash', async () => {
@@ -473,9 +476,9 @@ describe('McService actions', () => {
 
   it('invalid input is rejected before readiness is checked', async () => {
     const { mc } = setup({ rcon: refuse });
-    await expect(mc.kick('Ol eh')).rejects.toBeInstanceOf(InvalidInputError);
+    await expect(mc.kick('Al ex')).rejects.toBeInstanceOf(InvalidInputError);
     await expect(
-      mc.teleport({ who: 'Oleh', to: { x: Number.NaN, y: 0, z: 0 } }),
+      mc.teleport({ who: 'Alex', to: { x: Number.NaN, y: 0, z: 0 } }),
     ).rejects.toBeInstanceOf(InvalidInputError);
   });
 
@@ -486,7 +489,7 @@ describe('McService actions', () => {
         throw new Error('socket closed');
       },
     });
-    await expect(mc.deop('Oleh')).rejects.toBeInstanceOf(McNotReadyError);
+    await expect(mc.deop('Alex')).rejects.toBeInstanceOf(McNotReadyError);
   });
 
   it('stop() says goodbye then stops with a 120s timeout, even when say fails', async () => {
@@ -538,7 +541,7 @@ describe('minecraft routes', () => {
     const { app, headers } = await buildLoggedInApp({ minecraft: mc });
     const res = await app.inject({
       method: 'POST',
-      url: '/api/minecraft/players/Ol%20eh/kick',
+      url: '/api/minecraft/players/Al%20ex/kick',
       headers,
       payload: {},
     });
@@ -554,7 +557,7 @@ describe('minecraft routes', () => {
       method: 'POST',
       url: '/api/minecraft/teleport',
       headers,
-      payload: { who: 'Oleh', to: null },
+      payload: { who: 'Alex', to: null },
     });
     expect(res.statusCode).toBe(400);
     expect(res.json()).toEqual({ error: 'bad_request', message: 'Некоректний запит' });
@@ -569,15 +572,15 @@ describe('minecraft routes', () => {
     expect((await post('/api/minecraft/command', { command: '/seed' })).json()).toEqual({
       output: '',
     });
-    expect((await post('/api/minecraft/players/Oleh/op')).json()).toEqual({ output: '' });
-    expect((await post('/api/minecraft/players/Oleh/kick', { reason: 'afk' })).statusCode).toBe(
+    expect((await post('/api/minecraft/players/Alex/op')).json()).toEqual({ output: '' });
+    expect((await post('/api/minecraft/players/Alex/kick', { reason: 'afk' })).statusCode).toBe(
       200,
     );
     expect(
-      (await post('/api/minecraft/teleport', { who: 'Oleh', to: { x: 1, y: 2, z: 3 } })).statusCode,
+      (await post('/api/minecraft/teleport', { who: 'Alex', to: { x: 1, y: 2, z: 3 } })).statusCode,
     ).toBe(200);
     expect(sent).toEqual(
-      expect.arrayContaining(['seed', 'op Oleh', 'kick Oleh afk', 'tp Oleh 1 2 3']),
+      expect.arrayContaining(['seed', 'op Alex', 'kick Alex afk', 'tp Alex 1 2 3']),
     );
     await app.close();
   });
@@ -609,7 +612,7 @@ describe('minecraft routes', () => {
         409,
         'Порт 25588 уже зайнятий: мабуть, запущено ./run.sh. Зупини його і спробуй знову',
       ],
-      [setup({ rcon: refuse }), '/api/minecraft/players/Oleh/op', 409, 'Сервер ще запускається'],
+      [setup({ rcon: refuse }), '/api/minecraft/players/Alex/op', 409, 'Сервер ще запускається'],
     ] as const;
     for (const [s, url, code, message] of cases) {
       const { app, headers } = await buildLoggedInApp({ minecraft: s.mc });

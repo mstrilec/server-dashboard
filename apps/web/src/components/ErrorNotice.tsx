@@ -6,7 +6,7 @@ export function ErrorNotice({ children, className }: { children: string; classNa
     <p
       role="alert"
       className={cn(
-        'rounded-md border border-red/60 bg-red/10 px-3.5 py-3 text-[13px] text-red-text',
+        'rounded-md border border-bad/60 bg-bad/10 px-3.5 py-3 text-[13px] text-bad',
         className,
       )}
     >

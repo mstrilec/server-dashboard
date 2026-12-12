@@ -15,7 +15,7 @@ services:
       HOST_ROOT: /host
       DATA_DIR: /data
       MC_DATA_DIR: /mc
-      TOPOLOGY_CONFIG: /config/dashboard.config.json
+      SMART_PATH: /smart/nvme0.json
     volumes:
       - dashboard-data:/data
       # Лише os-release, НЕ весь корінь: панель працює з uid 1000 (= maksym) і з / бачила б
@@ -23,7 +23,8 @@ services:
       # statfs своєї файлової системи — кореня хоста, тож диск на огляді рахується з нього.
       - /etc/os-release:/host/etc/os-release:ro
       - /home/maksym/minecraft-culture/allthemods:/mc:ro
-      - ./dashboard.config.json:/config/dashboard.config.json:ro
+      # SMART-звіт NVMe, який раз на годину пише хостовий таймер (deploy/smart). Лише читання.
+      - /var/lib/strlts-smart:/smart:ro
     read_only: true
     tmpfs:
       - /tmp

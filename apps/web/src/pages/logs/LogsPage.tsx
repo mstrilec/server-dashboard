@@ -2,6 +2,7 @@ import type { ContainerSummary } from '@sd/shared';
 import { useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router';
 import { Console, logDelta, matchesQuery } from '../../components/Console';
+import { Window } from '../../components/glass/Window';
 import { Button } from '../../components/ui/button';
 import { Input } from '../../components/ui/input';
 import { cn } from '../../lib/cn';
@@ -14,8 +15,8 @@ const LOG_LINES = 5000;
 const VALID_ID = /^[A-Za-z0-9_.-]+$/;
 
 const SELECT =
-  'h-9 w-full min-w-0 rounded-sm border border-line bg-console px-3 text-[13px] text-text ' +
-  'transition-colors duration-150 hover:border-wire touch:h-11 md:w-[260px]';
+  'h-9 w-full min-w-0 rounded-md border border-line bg-bg2 px-3 text-[13px] text-tx ' +
+  'transition-colors duration-150 hover:border-mut touch:h-11 md:w-[260px]';
 
 function ContainerSelect({
   containers,
@@ -57,8 +58,8 @@ function Notice({ children, alert }: { children: string; alert?: boolean }) {
     <div
       role={alert ? 'alert' : undefined}
       className={cn(
-        'grid min-h-0 flex-1 place-items-center rounded-md bg-console px-4 py-10 text-center text-[13px]',
-        alert ? 'text-red-text' : 'text-console-text',
+        'grid min-h-0 flex-1 place-items-center rounded-md bg-bg2 px-4 py-10 text-center text-[13px]',
+        alert ? 'text-bad' : 'text-sub',
       )}
     >
       {children}
@@ -115,40 +116,43 @@ export function LogsPage() {
   }
 
   return (
-    <div className="flex flex-col gap-4 px-4 pt-1 pb-6 md:h-[calc(100dvh-56px)] md:px-[26px] md:py-5">
-      <section
-        aria-label="Журнал контейнера"
-        className="flex min-h-0 min-w-0 flex-col gap-3 md:flex-1 md:rounded-xl md:bg-raise md:p-[18px]"
-      >
-        <div className="flex flex-col gap-3 md:flex-row md:items-center md:gap-3.5">
-          <h1 className="font-display text-[22px] leading-tight font-bold">Журнали</h1>
-          <span className="hidden flex-1 md:block" />
-          {containers && (
-            <ContainerSelect containers={containers} value={containerId ?? ''} onChange={select} />
+    // From 768 px the window fills the height between the top bar and the dock.
+    <div className="flex flex-col px-4 py-4 md:h-[calc(100dvh-144px)] lg:px-6 lg:py-6">
+      <h1 className="sr-only">Журнали</h1>
+      <Window title="~/журнали" index={1} className="flex min-h-0 min-w-0 flex-col md:flex-1">
+        <div className="flex min-h-0 flex-1 flex-col gap-3">
+          <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-end md:gap-3.5">
+            {containers && (
+              <ContainerSelect
+                containers={containers}
+                value={containerId ?? ''}
+                onChange={select}
+              />
+            )}
+            <Input
+              aria-label="Пошук у журналі"
+              placeholder="Пошук у журналі"
+              autoComplete="off"
+              value={query}
+              onChange={(e) => setQuery(e.target.value)}
+              className="md:w-[220px]"
+            />
+            <Button
+              disabled={!activeId}
+              onClick={() => setPause(paused ? null : { id: activeId!, lines })}
+            >
+              {paused ? 'Продовжити' : 'Пауза'}
+            </Button>
+          </div>
+          {(query || paused) && (
+            <p aria-live="polite" className="flex gap-x-4 text-xs text-sub tabular-nums">
+              {query && <span>Збігів: {shown.length}</span>}
+              {paused && <span>Нові рядки: {missed}</span>}
+            </p>
           )}
-          <Input
-            aria-label="Пошук у журналі"
-            placeholder="Пошук у журналі"
-            autoComplete="off"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-            className="md:w-[220px]"
-          />
-          <Button
-            disabled={!activeId}
-            onClick={() => setPause(paused ? null : { id: activeId!, lines })}
-          >
-            {paused ? 'Продовжити' : 'Пауза'}
-          </Button>
+          {body}
         </div>
-        {(query || paused) && (
-          <p aria-live="polite" className="flex gap-x-4 text-xs text-mute tabular-nums">
-            {query && <span>Збігів: {shown.length}</span>}
-            {paused && <span>Нові рядки: {missed}</span>}
-          </p>
-        )}
-        {body}
-      </section>
+      </Window>
     </div>
   );
 }

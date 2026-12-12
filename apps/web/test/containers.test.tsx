@@ -1,4 +1,4 @@
-import type { ContainerSummary } from '@sd/shared';
+import type { ContainerSeries, ContainerSummary, MetricsSnapshot } from '@sd/shared';
 import { act, renderHook, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import type { ReactNode } from 'react';
@@ -9,7 +9,7 @@ import { SocketContext, useChannelError } from '../src/lib/ws';
 import { ContainersPage } from '../src/pages/containers/ContainersPage';
 import { groupContainers } from '../src/pages/containers/groups';
 import { LogsPage } from '../src/pages/logs/LogsPage';
-import { fakeSocketClient, jsonResponse, renderWithProviders } from './utils';
+import { fakeSocketClient, jsonResponse, renderWithProviders, setThemeVars } from './utils';
 
 // jsdom cannot run xterm: a fake terminal records what the console writes.
 const terminals = vi.hoisted(() => [] as Array<{ out: string; resets: number; scrolls: number }>);
@@ -43,6 +43,7 @@ vi.mock('@xterm/addon-fit', () => ({
 
 beforeEach(() => {
   terminals.length = 0;
+  setThemeVars('catppuccin');
   vi.stubGlobal(
     'ResizeObserver',
     class {
@@ -61,6 +62,9 @@ function box(over: Partial<ContainerSummary> & Pick<ContainerSummary, 'id' | 'na
     startedAt: null,
     exitCode: null,
     memoryBytes: 256 * 1024 ** 2,
+    cpuPercent: null,
+    rxBps: null,
+    txBps: null,
     protected: false,
     kind: null,
     ...over,
@@ -130,12 +134,15 @@ describe('groupContainers', () => {
 describe('ContainersPage', () => {
   const page = <ContainersPage />;
 
-  it('groups containers by project with «Окремі контейнери» last', () => {
+  it('shows one window per project, «інші» last, with the running count', () => {
     mockApi();
     setup(page, '/containers');
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual(['alpha1 з 1', 'pokedrop2 з 3', 'Окремі контейнери1 з 1']);
-    const pokedrop = screen.getByRole('region', { name: /pokedrop/ });
+    expect(headings).toEqual(['хто їсть ресурси', 'alpha', 'pokedrop', 'інші']);
+    const pokedrop = screen.getByRole('region', { name: 'pokedrop' });
+    expect(pokedrop).toHaveClass('glass-window');
+    expect(within(pokedrop).getByText('2 з 3')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'інші' })).getByText('zabbix')).toBeVisible();
     expect(within(pokedrop).getByText('Exited (0) 2 days ago')).toBeInTheDocument();
     expect(within(pokedrop).getByText('1.5 GB')).toBeInTheDocument();
   });
@@ -181,14 +188,16 @@ describe('ContainersPage', () => {
 
   it('restarts without asking, disables the row meanwhile and says it is under way', async () => {
     let release!: () => void;
-    const fetchMock = vi.fn(
-      () => new Promise<Response>((resolve) => (release = () => resolve(jsonResponse(204)))),
+    const fetchMock = vi.fn((url: RequestInfo | URL) =>
+      String(url) === '/api/containers/history'
+        ? Promise.resolve(jsonResponse(200, []))
+        : new Promise<Response>((resolve) => (release = () => resolve(jsonResponse(204)))),
     );
     vi.stubGlobal('fetch', fetchMock);
     setup(page, '/containers');
     const web = screen.getByText('web').closest('li')!;
     await userEvent.click(within(web).getByRole('button', { name: 'Перезапустити' }));
-    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls.filter(([u]) => String(u).includes('/restart'))).toHaveLength(1);
     expect(within(web).getByRole('button', { name: 'Перезапустити' })).toBeDisabled();
     expect(within(web).getByRole('button', { name: 'Зупинити' })).toBeDisabled();
     const other = screen.getByText('api').closest('li')!;
@@ -222,7 +231,77 @@ describe('ContainersPage', () => {
     expect(screen.queryByText('Завантажую контейнери…')).not.toBeInTheDocument();
     act(() => socket.receive({ type: 'containers', data: LIST }));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
-    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(3);
+    expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(4);
+  });
+
+  it('shows — for a missing rx and the live numbers elsewhere', () => {
+    mockApi();
+    setup(
+      page,
+      '/containers',
+      LIST.map((c) => (c.id === 'w1' ? { ...c, cpuPercent: 12.34, rxBps: null, txBps: 2500 } : c)),
+    );
+    const web = screen.getByText('web').closest('li')!;
+    expect(within(web).getByLabelText('cpu')).toHaveTextContent('12.3%');
+    expect(within(web).getByLabelText('↓ rx')).toHaveTextContent('—');
+    expect(within(web).getByLabelText('↑ tx')).toHaveTextContent('2.5 KB/s');
+  });
+
+  it('draws 24 h sparklines from the history series of the container key', async () => {
+    const series: ContainerSeries[] = [
+      {
+        key: 'pokedrop/web',
+        label: 'web',
+        points: [
+          { at: 1, cpu: 1, memBytes: 100, rxBps: null, txBps: null },
+          { at: 2, cpu: null, memBytes: 200, rxBps: null, txBps: null },
+          { at: 3, cpu: 3, memBytes: 300, rxBps: null, txBps: null },
+        ],
+      },
+    ];
+    mockApi((url) => (url === '/api/containers/history' ? jsonResponse(200, series) : undefined));
+    setup(page, '/containers');
+    const web = screen.getByText('web').closest('li')!;
+    expect(await within(web).findByRole('img', { name: 'web: cpu за 24 год' })).toBeInTheDocument();
+    expect(within(web).getByRole('img', { name: "web: пам'ять за 24 год" })).toBeInTheDocument();
+    const api = screen.getByText('api').closest('li')!;
+    expect(within(api).queryByRole('img')).not.toBeInTheDocument();
+  });
+
+  it('«хто їсть ресурси» lists running containers by cpu, biggest first', () => {
+    mockApi();
+    const { socket } = setup(
+      page,
+      '/containers',
+      LIST.map((c) => {
+        if (c.id === 'a1') return { ...c, cpuPercent: 80 };
+        if (c.id === 'd1') return { ...c, cpuPercent: 20 };
+        if (c.id === 'w1') return { ...c, cpuPercent: 5 };
+        return c;
+      }),
+    );
+    act(() =>
+      socket.receive({
+        type: 'metrics',
+        data: { cpu: { percent: 1, model: 'x', cores: 4 } } as MetricsSnapshot,
+      }),
+    );
+    const win = screen.getByRole('region', { name: 'хто їсть ресурси' });
+    const rows = within(win).getAllByRole('listitem');
+    expect(rows.map((r) => r.querySelector('[data-name]')?.textContent)).toEqual([
+      'alpha/api',
+      'pokedrop/db',
+      'pokedrop/web',
+      'zabbix',
+    ]);
+    // 80 % of 4 cores = 20 % of the scale
+    expect(within(rows[0]!).getByRole('meter', { name: 'cpu' })).toHaveAttribute(
+      'aria-valuenow',
+      '20',
+    );
+    expect(within(rows[0]!)).toBeDefined();
+    expect(within(rows[0]!).getByText('80.0%')).toBeInTheDocument();
+    expect(within(rows[3]!).getByText('—')).toBeInTheDocument();
   });
 
   it('says so while loading and when there are none', () => {
@@ -256,7 +335,7 @@ describe('LogsPage', () => {
     setup(logsRoutes, '/logs');
     const select = screen.getByRole('combobox', { name: 'Контейнер' });
     const groups = [...select.querySelectorAll('optgroup')].map((g) => g.label);
-    expect(groups).toEqual(['alpha', 'pokedrop', 'Окремі контейнери']);
+    expect(groups).toEqual(['alpha', 'pokedrop', 'інші']);
     expect(
       within(select)
         .getAllByRole('option')
@@ -328,8 +407,8 @@ describe('LogsPage', () => {
     expect(out()).not.toContain('idle');
     expect(out()).toContain('ERROR');
     expect(out()).toContain('an ');
-    // matches sit on the lamp background
-    expect(out()).toContain('\x1b[48;2;240;178;62m');
+    // matches sit on the accent background (catppuccin --ac #cba6f7)
+    expect(out()).toContain('\x1b[48;2;203;166;247m');
   });
 
   it('clearing the search restores the live view', async () => {
@@ -348,7 +427,8 @@ describe('LogsPage', () => {
     expect(out()).not.toContain('start ok');
     await userEvent.clear(search);
     expect(out()).toBe(live);
-    expect(live).toContain('[38;2;229;138;119m');
+    // ERROR in --bad (catppuccin #f38ba8)
+    expect(live).toContain('\x1b[38;2;243;139;168m');
     expect(screen.queryByText(/Збігів/)).not.toBeInTheDocument();
   });
 
@@ -375,10 +455,11 @@ describe('LogsPage', () => {
 
 describe('colorizeLine with a search', () => {
   const palette = {
-    lamp: '#F0B23E',
-    onLamp: '#2A1E05',
-    moss: '#6FA35B',
-    red: '#E58A77',
+    ac: '#F0B23E',
+    onAc: '#2A1E05',
+    ok: '#6FA35B',
+    warn: '#E0AF68',
+    bad: '#E58A77',
     dim: '#5E6A80',
   };
   const MARK = '\x1b[48;2;240;178;62m\x1b[38;2;42;30;5m';

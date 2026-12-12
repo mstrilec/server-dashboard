@@ -1,20 +1,35 @@
-import type { ContainerAction, ContainerSummary } from '@sd/shared';
-import { useState } from 'react';
+import {
+  containerKey,
+  type ContainerAction,
+  type ContainerSeries,
+  type ContainerSummary,
+  type MetricsSnapshot,
+} from '@sd/shared';
+import { useMemo, useState } from 'react';
 import { Link } from 'react-router';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { ErrorNotice } from '../../components/ErrorNotice';
-import { StatusSquare } from '../../components/StatusSquare';
+import { StatusDot } from '../../components/glass/StatusDot';
+import { Sparkline } from '../../components/glass/Sparkline';
+import { Window } from '../../components/glass/Window';
 import { useToast } from '../../components/Toast';
 import { Button } from '../../components/ui/button';
 import { api } from '../../lib/api';
-import { formatBytes } from '../../lib/format';
+import { formatBytes, formatRate } from '../../lib/format';
 import { useChannel, useChannelError } from '../../lib/ws';
-import { containerTone } from '../overview/NodePanel';
+import {
+  containerTone,
+  formatPercent,
+  seriesValues,
+  useContainerHistory,
+} from '../../lib/containers';
 import { groupContainers, label, STANDALONE, type ContainerGroup } from './groups';
+import { LoadWindow } from './LoadWindow';
 
+/** Looks like a small default Button. */
 const LINK_BUTTON =
-  'inline-flex h-7 items-center justify-center rounded-sm bg-control px-2.5 text-xs font-semibold ' +
-  'transition-colors duration-150 hover:bg-control-hover touch:h-11 touch:px-3.5';
+  'inline-flex h-7 items-center justify-center rounded-md bg-s0 px-2.5 text-xs font-semibold text-tx ' +
+  'transition-colors duration-150 hover:bg-s1 touch:h-11 touch:px-3.5';
 
 // Start and restart return before the service is up: say it is under way.
 const DONE: Record<ContainerAction, string> = {
@@ -28,11 +43,21 @@ const run = (id: string, action: ContainerAction) =>
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
-function ContainerRow({ container: c }: { container: ContainerSummary }) {
+const rate = (v: number | null) => (v === null ? '—' : formatRate(v));
+
+function ContainerRow({
+  container: c,
+  series,
+}: {
+  container: ContainerSummary;
+  series: ContainerSeries | undefined;
+}) {
   const toast = useToast();
   const [pending, setPending] = useState(false);
   const running = c.state === 'running';
   const name = label(c);
+  const cpuValues = seriesValues(series, 'cpu');
+  const memValues = seriesValues(series, 'memBytes');
 
   const act = async (action: ContainerAction) => {
     setPending(true);
@@ -48,18 +73,45 @@ function ContainerRow({ container: c }: { container: ContainerSummary }) {
     void act(action).catch((err: unknown) => toast(message(err), 'bad'));
 
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-md p-2 transition-colors duration-150 hover:bg-raise-2/60 md:grid-cols-[minmax(0,1fr)_minmax(0,210px)_64px_272px] md:gap-y-0">
+    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-md p-2 transition-colors duration-150 hover:bg-s0/60 md:grid-cols-[minmax(0,1fr)_minmax(0,160px)_56px_64px_80px_80px_272px] md:gap-y-0">
       <span className="flex min-w-0 items-center gap-2.5" title={c.name}>
-        <StatusSquare tone={containerTone(c)} label={running ? 'Працює' : 'Не працює'} />
+        <StatusDot tone={containerTone(c)} />
+        <span className="sr-only">{running ? 'Працює:' : 'Не працює:'}</span>
         <span className="truncate text-sm font-semibold">{name}</span>
       </span>
-      <span className="col-start-2 row-start-1 text-right text-[13px] text-mute tabular-nums md:col-start-3">
+      <span className="col-start-2 row-start-1 text-right text-[13px] text-sub tabular-nums md:col-start-4">
         {c.memoryBytes === null ? '—' : formatBytes(c.memoryBytes)}
       </span>
-      <span className="col-span-full row-start-2 truncate pl-[18px] text-xs text-mute md:col-span-1 md:col-start-2 md:row-start-1 md:pl-0 md:text-[13px]">
+      <span className="col-span-full row-start-2 truncate pl-[18px] text-xs text-sub md:col-span-1 md:col-start-2 md:row-start-1 md:pl-0 md:text-[13px]">
         {c.status}
       </span>
-      <div className="col-span-full row-start-3 mt-1.5 flex gap-2 *:flex-1 md:col-span-1 md:col-start-4 md:row-start-1 md:mt-0 md:gap-1.5 md:*:flex-none">
+      <div className="col-span-full row-start-3 flex justify-between gap-2 pl-[18px] text-xs text-sub tabular-nums md:contents md:pl-0 md:text-[13px]">
+        <span aria-label="cpu" className="md:col-start-3 md:row-start-1 md:text-right">
+          {formatPercent(c.cpuPercent)}
+        </span>
+        <span aria-label="↓ rx" className="md:col-start-5 md:row-start-1 md:text-right">
+          ↓ {rate(c.rxBps)}
+        </span>
+        <span aria-label="↑ tx" className="md:col-start-6 md:row-start-1 md:text-right">
+          ↑ {rate(c.txBps)}
+        </span>
+      </div>
+      {cpuValues.length > 0 || memValues.length > 0 ? (
+        <div className="col-span-full row-start-4 grid grid-cols-2 gap-3 pl-[18px] md:row-start-2 md:pl-0">
+          {cpuValues.length > 0 && (
+            <Sparkline values={cpuValues} height={20} label={`${series!.label}: cpu за 24 год`} />
+          )}
+          {memValues.length > 0 && (
+            <Sparkline
+              values={memValues}
+              height={20}
+              color="var(--ok)"
+              label={`${series!.label}: пам'ять за 24 год`}
+            />
+          )}
+        </div>
+      ) : null}
+      <div className="col-span-full row-start-5 mt-1.5 flex gap-2 *:flex-1 md:col-span-1 md:col-start-7 md:row-start-1 md:mt-0 md:gap-1.5 md:*:flex-none">
         <Link to={`/logs/${encodeURIComponent(c.id)}`} className={LINK_BUTTON}>
           Логи
         </Link>
@@ -91,40 +143,63 @@ function ContainerRow({ container: c }: { container: ContainerSummary }) {
   );
 }
 
-function Group({ group }: { group: ContainerGroup }) {
-  const id = `group-${group.project ?? 'standalone'}`;
+function Group({
+  group,
+  index,
+  history,
+}: {
+  group: ContainerGroup;
+  index: number;
+  history: Map<string, ContainerSeries>;
+}) {
   const running = group.containers.filter((c) => c.state === 'running').length;
   return (
-    <section aria-labelledby={id} className="rounded-xl bg-raise p-3.5 md:p-4">
-      <h2 id={id} className="mb-2 flex justify-between gap-3 px-2 pt-1 text-sm font-semibold">
-        {group.project ?? STANDALONE}
-        <span className="font-normal text-mute tabular-nums">
+    <Window
+      title={group.project ?? STANDALONE}
+      actions={
+        <span className="text-[12px] text-mut tabular-nums">
           {running} з {group.containers.length}
         </span>
-      </h2>
-      <ul className="flex flex-col gap-1 md:gap-0.5">
+      }
+      index={index}
+    >
+      <ul className="-mx-2 flex flex-col gap-1 md:gap-0.5">
         {group.containers.map((c) => (
-          <ContainerRow key={c.id} container={c} />
+          <ContainerRow key={c.id} container={c} series={history.get(containerKey(c))} />
         ))}
       </ul>
-    </section>
+    </Window>
   );
 }
 
 export function ContainersPage() {
   const containers = useChannel<ContainerSummary[]>('containers');
+  const metrics = useChannel<MetricsSnapshot>('metrics');
   const error = useChannelError('containers');
+  const historyData = useContainerHistory().data;
+  const history = useMemo(() => new Map((historyData ?? []).map((s) => [s.key, s])), [historyData]);
 
   return (
-    <div className="flex flex-col gap-4 px-4 pt-1 pb-6 md:gap-[18px] md:px-[26px] md:py-5">
-      <h1 className="font-display text-[22px] leading-tight font-bold">Контейнери</h1>
+    <div className="flex flex-col gap-4 px-4 py-4 lg:gap-[22px] lg:px-6 lg:py-6">
+      <h1 className="sr-only">Контейнери</h1>
       {error && <ErrorNotice>{error}</ErrorNotice>}
       {!containers ? (
-        !error && <p className="text-[13px] text-mute">Завантажую контейнери…</p>
+        !error && (
+          <Window title="~/контейнери">
+            <p className="text-[13px] text-sub">Завантажую контейнери…</p>
+          </Window>
+        )
       ) : containers.length === 0 ? (
-        <p className="text-mute">Контейнерів немає. Запусти проєкт через docker compose.</p>
+        <Window title="~/контейнери">
+          <p className="text-sub">Контейнерів немає. Запусти проєкт через docker compose.</p>
+        </Window>
       ) : (
-        groupContainers(containers).map((g) => <Group key={g.project ?? ''} group={g} />)
+        <>
+          <LoadWindow containers={containers} cores={metrics?.cpu.cores ?? null} index={1} />
+          {groupContainers(containers).map((g, i) => (
+            <Group key={g.project ?? ''} group={g} index={i + 2} history={history} />
+          ))}
+        </>
       )}
     </div>
   );

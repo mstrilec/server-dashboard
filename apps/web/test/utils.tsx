@@ -1,10 +1,37 @@
 import type { ServerMessage } from '@sd/shared';
 import { QueryClient, QueryClientProvider } from '@tanstack/react-query';
 import { render } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import type { ReactNode } from 'react';
 import { MemoryRouter } from 'react-router';
 import { ToastProvider } from '../src/components/Toast';
+import type { ThemeId } from '../src/lib/theme';
 import { SocketClient, SocketContext } from '../src/lib/ws';
+
+const THEMES_CSS = readFileSync(resolve(__dirname, '../src/styles/themes.css'), 'utf8');
+
+/** The `--name: #hex` variables of a theme block in themes.css. */
+export function themeVars(id: ThemeId): Record<string, string> {
+  const block = new RegExp(`\\[data-theme=["']${id}["']\\]\\s*\\{([^}]*)\\}`).exec(THEMES_CSS)?.[1];
+  const out: Record<string, string> = {};
+  for (const m of (block ?? '').matchAll(/--([a-z0-9]+)\s*:\s*(#[0-9a-fA-F]{6})/g))
+    out[m[1]!] = m[2]!;
+  return out;
+}
+
+/**
+ * jsdom does not apply themes.css: put a theme's variables inline on <html>, as the
+ * stylesheet would for data-theme. Cleared after every test (setup.ts).
+ */
+export function setThemeVars(id: ThemeId): Record<string, string> {
+  const vars = themeVars(id);
+  for (const [k, v] of Object.entries(vars))
+    document.documentElement.style.setProperty(`--${k}`, v);
+  // tokens.css: --on-ac is var(--bg); jsdom does not resolve var() in custom properties.
+  document.documentElement.style.setProperty('--on-ac', vars.bg!);
+  return vars;
+}
 
 /** jsdom has no matchMedia: answer `(min-width: Npx)` queries for the given width. */
 export function setViewportWidth(width: number): void {

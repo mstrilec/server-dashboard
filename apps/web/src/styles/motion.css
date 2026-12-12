@@ -1,0 +1,95 @@
+/* Window entrance, glass surface and shared keyframes. Animate transform/opacity only. */
+.glass-window {
+  background: var(--glass);
+  backdrop-filter: blur(14px) saturate(1.2);
+  border: 1px solid var(--glass-line);
+  border-radius: 14px;
+  box-shadow: 0 18px 40px -18px rgba(0, 0, 0, 0.6);
+  padding: 16px 18px;
+  animation: win-in 0.5s cubic-bezier(0.2, 0.9, 0.25, 1.15) both;
+  transition: border-color 150ms;
+}
+.glass-window:hover {
+  border-color: var(--line);
+}
+@media (max-width: 767px) {
+  .glass-window {
+    backdrop-filter: blur(8px) saturate(1.2);
+  }
+}
+@supports not (backdrop-filter: blur(1px)) {
+  .glass-window {
+    background: color-mix(in srgb, var(--bg) 94%, transparent);
+  }
+}
+
+@keyframes win-in {
+  from {
+    opacity: 0;
+    transform: scale(0.94) translateY(8px);
+  }
+}
+@keyframes blink {
+  50% {
+    opacity: 0;
+  }
+}
+@keyframes bob {
+  50% {
+    transform: translateY(-2px);
+  }
+}
+@keyframes shake {
+  50% {
+    transform: translateX(1px);
+  }
+}
+@keyframes zzz {
+  0% {
+    opacity: 0;
+    transform: translate(0, 0) scale(0.8);
+  }
+  20% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+    transform: translate(10px, -22px) scale(1.2);
+  }
+}
+@keyframes rain {
+  from {
+    transform: translateY(-20px);
+  }
+  to {
+    transform: translateY(120px);
+  }
+}
+@keyframes flash {
+  0% {
+    opacity: 0.9;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+
+/* Top bar, side nav and dock: a frosted strip over the wallpaper. */
+.glass-bar {
+  background: var(--glass);
+  backdrop-filter: blur(14px) saturate(1.2);
+}
+@supports not (backdrop-filter: blur(1px)) {
+  .glass-bar {
+    background: color-mix(in srgb, var(--bg) 94%, transparent);
+  }
+}

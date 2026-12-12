@@ -7,7 +7,7 @@ import {
   useState,
   type ReactNode,
 } from 'react';
-import { StatusSquare } from './StatusSquare';
+import { StatusDot } from './glass/StatusDot';
 
 export type ToastTone = 'ok' | 'bad';
 type ShowToast = (text: string, tone?: ToastTone) => void;
@@ -25,8 +25,7 @@ const MAX_VISIBLE = 3;
 const ToastContext = createContext<ShowToast | null>(null);
 
 /**
- * Short confirmations («Перезапущено») and action errors: bottom centre on
- * desktop (clear of the side panel's buttons), above the tabs on a phone.
+ * Short confirmations («Перезапущено») and action errors: bottom centre, above the dock.
  */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
@@ -54,15 +53,15 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <ol
         aria-live="polite"
         aria-label="Сповіщення"
-        className="pointer-events-none fixed right-4 bottom-[calc(69px+env(safe-area-inset-bottom))] z-50 flex max-w-[calc(100vw-32px)] flex-col items-end gap-2 md:right-auto md:bottom-[26px] md:left-1/2 md:-translate-x-1/2 md:items-center"
+        className="pointer-events-none fixed bottom-[calc(96px+env(safe-area-inset-bottom))] left-1/2 z-50 flex w-max max-w-[calc(100vw-32px)] -translate-x-1/2 flex-col items-center gap-2"
       >
         {items.map((t) => (
           <li
             key={t.id}
-            className="flex items-center gap-2.5 rounded-md border border-line bg-raise-2 px-3.5 py-2.5 text-[13px]"
+            className="glass-bar flex items-center gap-2.5 rounded-[10px] border border-line px-3.5 py-2.5 text-[13px]"
           >
-            <StatusSquare tone={t.tone} />
-            <span className={t.tone === 'bad' ? 'text-red-text' : undefined}>{t.text}</span>
+            <StatusDot tone={t.tone} />
+            <span className={t.tone === 'bad' ? 'text-bad' : undefined}>{t.text}</span>
           </li>
         ))}
       </ol>

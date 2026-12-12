@@ -1,13 +1,9 @@
 import type { McState } from '@sd/shared';
 import { useEffect, useState } from 'react';
-import { ConfirmDialog } from '../../components/ConfirmDialog';
-import { StatusSquare } from '../../components/StatusSquare';
-import { Button } from '../../components/ui/button';
+import { StatusDot } from '../../components/glass/StatusDot';
 import { cn } from '../../lib/cn';
 import { formatBytes, formatUptime } from '../../lib/format';
-import { plural } from '../overview/topology';
-
-export type McAction = 'start' | 'stop' | 'restart';
+import { McActions, type McAction } from './McActions';
 
 /** Fixed by the Minecraft compose file (deploy/minecraft). */
 const MC_PORT = 25588;
@@ -19,6 +15,15 @@ const STATUS_TEXT: Record<McState['status'], string> = {
   crashed: 'Впав',
   starting: 'Запускається…',
   running: 'Працює',
+};
+
+const STATUS_TONE: Record<McState['status'], 'ok' | 'warn' | 'bad' | 'off'> = {
+  unknown: 'off',
+  missing: 'off',
+  stopped: 'off',
+  crashed: 'bad',
+  starting: 'warn',
+  running: 'ok',
 };
 
 /** Re-render once in a while so the uptime keeps moving between state updates. */
@@ -50,15 +55,14 @@ function StatusLine({ mc }: { mc: McState }) {
   if (mc.status === 'running' && mc.startedAt) {
     text += ` ${formatUptime((now - Date.parse(mc.startedAt)) / 1000)}`;
   }
-  const tone = mc.status === 'running' ? 'ok' : mc.status === 'crashed' ? 'bad' : 'off';
   return (
-    <p className="flex items-center gap-[7px] text-[13px] whitespace-nowrap">
-      <StatusSquare tone={tone} />
+    <p className="flex items-center gap-2 text-[15px] whitespace-nowrap">
+      <StatusDot tone={STATUS_TONE[mc.status]} />
       <span
         className={cn(
-          mc.status === 'running' && 'text-moss',
-          mc.status === 'crashed' && 'text-red-text',
-          mc.status !== 'running' && mc.status !== 'crashed' && 'text-mute',
+          mc.status === 'running' && 'text-ok',
+          mc.status === 'crashed' && 'text-bad',
+          mc.status !== 'running' && mc.status !== 'crashed' && 'text-sub',
         )}
       >
         {text}
@@ -78,91 +82,20 @@ function Facts({ mc }: { mc: McState }) {
     ['Порт', String(MC_PORT)],
   ];
   return (
-    <dl className="flex flex-wrap gap-x-[22px] gap-y-1 text-[13px] text-mute">
+    <dl className="flex flex-wrap gap-x-[22px] gap-y-1 text-[13px] text-sub">
       {facts.map(([k, v]) => (
         <div key={k} className="flex gap-1.5">
           <dt>{k}</dt>
-          <dd className="font-semibold text-text tabular-nums">{v}</dd>
+          <dd className="font-semibold text-tx tabular-nums">{v}</dd>
         </div>
       ))}
     </dl>
   );
 }
 
-function stopWhat(online: number): string {
-  if (online === 0) return 'Світ збережеться. Запустити знову можна тут або на огляді.';
-  return `Зараз у грі ${online} ${plural(online, 'гравець', 'гравці', 'гравців')}. Світ збережеться, їх від'єднає.`;
-}
-
-function restartWhat(online: number): string {
-  const back = 'Сервер завантажиться знову за кілька хвилин.';
-  if (online === 0) return `Світ збережеться. ${back}`;
-  return `Зараз у грі ${online} ${plural(online, 'гравець', 'гравці', 'гравців')}, їх від'єднає. ${back}`;
-}
-
-function Actions({
-  mc,
-  pending,
-  onAction,
-  phone,
-}: {
-  mc: McState;
-  pending: McAction | null;
-  onAction: (action: McAction) => Promise<void>;
-  phone: boolean;
-}) {
-  const busy = pending !== null;
-  const size = phone ? 'h-12! w-full text-sm' : undefined;
-
-  if (mc.status === 'stopped' || mc.status === 'crashed') {
-    return (
-      <Button
-        variant="primary"
-        className={size}
-        disabled={busy}
-        onClick={() => void onAction('start').catch(() => {})}
-      >
-        Запустити
-      </Button>
-    );
-  }
-  if (mc.status !== 'running' && mc.status !== 'starting') return null;
-
-  // Starting: RCON is not up yet, so a restart waits for it. Stop stays available: a
-  // broken RCON or a hung boot would otherwise leave the server stuck in «Запускається…».
-  return (
-    <>
-      <ConfirmDialog
-        trigger={
-          <Button className={size} disabled={busy || mc.status !== 'running'}>
-            Перезапустити
-          </Button>
-        }
-        title="Перезапустити Minecraft?"
-        description={restartWhat(mc.online)}
-        confirmLabel="Перезапустити"
-        tone="danger"
-        onConfirm={() => onAction('restart')}
-      />
-      <ConfirmDialog
-        trigger={
-          <Button variant="primary" className={size} disabled={busy}>
-            Зупинити
-          </Button>
-        }
-        title="Зупинити Minecraft?"
-        description={stopWhat(mc.online)}
-        confirmLabel="Зупинити"
-        tone="danger"
-        onConfirm={() => onAction('stop')}
-      />
-    </>
-  );
-}
-
 const hasFacts = (mc: McState) => mc.status !== 'missing' && mc.status !== 'unknown';
 
-/** Title, state, start/stop/restart and the facts row; on a phone the buttons go full width. */
+/** State, start/stop/restart and the facts row; on a phone the buttons go full width. */
 export function McHeader({
   mc,
   pending,
@@ -174,21 +107,17 @@ export function McHeader({
   onAction: (action: McAction) => Promise<void>;
   phone: boolean;
 }) {
-  const title = (
-    <h1 className="font-display text-[22px] leading-tight font-bold whitespace-nowrap">
-      All the Mods
-    </h1>
-  );
-
   if (phone) {
     return (
       <div className="flex flex-col gap-3">
-        <div className="flex items-baseline justify-between gap-3">
-          {title}
-          <StatusLine mc={mc} />
-        </div>
+        <StatusLine mc={mc} />
         <div className="grid grid-cols-1 gap-2 empty:hidden">
-          <Actions mc={mc} pending={pending} onAction={onAction} phone />
+          <McActions
+            mc={mc}
+            pending={pending}
+            onAction={onAction}
+            className="h-12! w-full text-sm"
+          />
         </div>
         {hasFacts(mc) && <Facts mc={mc} />}
       </div>
@@ -198,10 +127,9 @@ export function McHeader({
   return (
     <div className="flex flex-col gap-3">
       <div className="flex items-center gap-3.5">
-        {title}
         <StatusLine mc={mc} />
         <span className="flex-1" />
-        <Actions mc={mc} pending={pending} onAction={onAction} phone={false} />
+        <McActions mc={mc} pending={pending} onAction={onAction} />
       </div>
       {hasFacts(mc) && <Facts mc={mc} />}
     </div>

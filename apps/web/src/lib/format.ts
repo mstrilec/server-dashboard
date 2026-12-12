@@ -35,3 +35,37 @@ export function formatDimension(id: string): string {
   const name = id.slice(id.indexOf(':') + 1);
   return DIMENSIONS[name] ?? name;
 }
+
+const RATE_UNITS = ['B/s', 'KB/s', 'MB/s', 'GB/s'] as const;
+
+/** Bytes per second in decimal units: 1234567 → '1.2 MB/s', 512 → '512 B/s'. */
+export function formatRate(bps: number): string {
+  if (!Number.isFinite(bps) || bps < 0) return '—';
+  if (bps < 1000) return `${Math.round(bps)} B/s`;
+  let v = bps;
+  let i = 0;
+  // 999.96 KB/s would round to «1000.0 KB/s»: carry before rounding.
+  while (v >= 999.95 && i < RATE_UNITS.length - 1) {
+    v /= 1000;
+    i++;
+  }
+  return `${v.toFixed(1)} ${RATE_UNITS[i]}`;
+}
+
+/** 1 контейнер, 3 контейнери, 5 контейнерів. */
+export function plural(n: number, one: string, few: string, many: string): string {
+  const d = n % 10;
+  const dd = n % 100;
+  if (d === 1 && dd !== 11) return one;
+  if (d >= 2 && d <= 4 && (dd < 12 || dd > 14)) return few;
+  return many;
+}
+
+/** Played time: 51600 → '14 г 20 хв', 2700 → '45 хв', 10800 → '3 г'; minutes floored. */
+export function formatDuration(sec: number): string {
+  const s = Number.isFinite(sec) ? Math.max(0, Math.floor(sec)) : 0;
+  const h = Math.floor(s / 3600);
+  const m = Math.floor((s % 3600) / 60);
+  if (h === 0) return `${m} хв`;
+  return m > 0 ? `${h} г ${m} хв` : `${h} г`;
+}

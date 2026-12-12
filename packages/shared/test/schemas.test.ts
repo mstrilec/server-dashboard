@@ -16,8 +16,6 @@ import {
   PlayerSchema,
   ServerMessageSchema,
   TeleportRequestSchema,
-  TopologyNodeSchema,
-  TopologySchema,
 } from '../src/index.js';
 
 const snapshot = {
@@ -40,6 +38,9 @@ const container = {
   startedAt: '2026-01-01T00:00:00Z',
   exitCode: null,
   memoryBytes: 10,
+  cpuPercent: null,
+  rxBps: null,
+  txBps: null,
   protected: false,
   kind: null,
 };
@@ -47,24 +48,13 @@ const mc = {
   status: 'running',
   containerId: 'abc',
   startedAt: null,
-  players: [{ name: 'Steve', op: true, dimension: 'overworld', pos: { x: 1, y: 2, z: 3 } }],
+  players: [{ name: 'Steve_01', op: true, dimension: 'overworld', pos: { x: 1, y: 2, z: 3 } }],
   online: 1,
   max: 20,
   tps: 20,
   memoryBytes: 1,
   memoryLimitBytes: 2,
   rconProblem: null,
-};
-const node = {
-  id: 'n',
-  label: 'N',
-  side: 'left',
-  kind: 'project',
-  status: 'ok',
-  running: 1,
-  total: 1,
-  description: null,
-  containerIds: ['abc'],
 };
 
 describe('schemas', () => {
@@ -104,12 +94,6 @@ describe('schemas', () => {
       true,
     );
     expect(TeleportRequestSchema.safeParse({ who: 'a', to: { x: 1 } }).success).toBe(false);
-  });
-
-  it('parses topology', () => {
-    expect(TopologyNodeSchema.parse(node)).toEqual(node);
-    const topo = { host: { label: 'h', os: 'o', uptimeSec: 1 }, nodes: [node] };
-    expect(TopologySchema.parse(topo)).toEqual(topo);
   });
 
   it('Channel and ClientMessage', () => {
