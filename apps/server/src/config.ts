@@ -28,6 +28,23 @@ export interface Config {
 const port = z.coerce.number().int().min(1).max(65535);
 const nonEmpty = z.string().min(1);
 
+function isTimeZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+/** An IANA zone `Intl` knows; a typo would otherwise throw later, deep in scheduling or log parsing. */
+const timeZone = (fallback: string) =>
+  nonEmpty
+    .refine(isTimeZone, {
+      error: (issue) =>
+        `невідомий часовий пояс «${String(issue.input)}» (потрібна IANA-назва, напр. Europe/Kyiv або UTC)`,
+    })
+    .default(fallback);
+
 const EnvSchema = z.object({
   PORT: port.default(8090),
   DASHBOARD_PASSWORD_HASH: z
@@ -47,8 +64,8 @@ const EnvSchema = z.object({
   HOST_ROOT: nonEmpty.default('/host'),
   DATA_DIR: nonEmpty.default('/data'),
   WEB_DIST: z.string().optional(),
-  TIMEZONE: nonEmpty.default('Europe/Kyiv'),
-  MC_LOG_TZ: nonEmpty.default('UTC'),
+  TIMEZONE: timeZone('Europe/Kyiv'),
+  MC_LOG_TZ: timeZone('UTC'),
   SMART_PATH: nonEmpty.default('/smart/nvme0.json'),
 });
 

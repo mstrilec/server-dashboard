@@ -119,4 +119,12 @@ describe('loadConfig system fields', () => {
       loadConfig({ ...valid, TIMEZONE: 'UTC', MC_LOG_TZ: 'Europe/Kyiv', SMART_PATH: '/x.json' }),
     ).toMatchObject({ timezone: 'UTC', mcLogTz: 'Europe/Kyiv', smartPath: '/x.json' });
   });
+
+  it('rejects an unknown time zone in TIMEZONE or MC_LOG_TZ with a clear message', () => {
+    expect(() => loadConfig({ ...valid, TIMEZONE: 'Europe/Kiev2' })).toThrow(
+      /TIMEZONE: невідомий часовий пояс «Europe\/Kiev2»/,
+    );
+    expect(() => loadConfig({ ...valid, MC_LOG_TZ: 'UTC+2' })).toThrow(/MC_LOG_TZ: невідомий/);
+    expect(() => loadConfig({ ...valid, MC_LOG_TZ: 'UTC+2' })).not.toThrow(/TIMEZONE/);
+  });
 });
