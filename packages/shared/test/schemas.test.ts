@@ -48,7 +48,7 @@ const mc = {
   status: 'running',
   containerId: 'abc',
   startedAt: null,
-  players: [{ name: 'Steve', op: true, dimension: 'overworld', pos: { x: 1, y: 2, z: 3 } }],
+  players: [{ name: 'Steve_01', op: true, dimension: 'overworld', pos: { x: 1, y: 2, z: 3 } }],
   online: 1,
   max: 20,
   tps: 20,

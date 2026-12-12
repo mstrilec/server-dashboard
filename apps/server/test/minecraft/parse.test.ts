@@ -15,10 +15,10 @@ describe('stripFormatting', () => {
 
 describe('parseList', () => {
   it('parses names', () => {
-    expect(parseList('There are 2 of a max of 20 players online: Oleh, Max')).toEqual({
+    expect(parseList('There are 2 of a max of 20 players online: Alex, Steve_01')).toEqual({
       online: 2,
       max: 20,
-      names: ['Oleh', 'Max'],
+      names: ['Alex', 'Steve_01'],
     });
   });
   it('parses empty list', () => {
@@ -29,10 +29,10 @@ describe('parseList', () => {
     });
   });
   it('strips formatting', () => {
-    expect(parseList('§6There are 1 of a max of 20 players online: §fMax')).toEqual({
+    expect(parseList('§6There are 1 of a max of 20 players online: §fSteve_01')).toEqual({
       online: 1,
       max: 20,
-      names: ['Max'],
+      names: ['Steve_01'],
     });
   });
   it('returns null for garbage', () => {
@@ -43,7 +43,7 @@ describe('parseList', () => {
 
 describe('parsePos', () => {
   it('floors coordinates', () => {
-    expect(parsePos('Oleh has the following entity data: [198.5d, 70.0d, -1012.3d]')).toEqual({
+    expect(parsePos('Alex has the following entity data: [198.5d, 70.0d, -1012.3d]')).toEqual({
       x: 198,
       y: 70,
       z: -1013,
@@ -56,7 +56,7 @@ describe('parsePos', () => {
 
 describe('parseDimension', () => {
   it('extracts the dimension id', () => {
-    expect(parseDimension('Oleh has the following entity data: "minecraft:the_nether"')).toBe(
+    expect(parseDimension('Alex has the following entity data: "minecraft:the_nether"')).toBe(
       'minecraft:the_nether',
     );
   });

@@ -196,7 +196,7 @@ describe('history routes', () => {
 
   it('chat: bad player nick (v1 message), long q, limit 500 are 400', async () => {
     await setup();
-    const nick = await get('/api/history/chat?player=Ol%20eh');
+    const nick = await get('/api/history/chat?player=Al%20ex');
     expect(nick.statusCode).toBe(400);
     expect(nick.json<{ message: string }>().message).toBe(
       'Нік може містити лише латинські літери, цифри і _ (до 16 символів)',
@@ -214,12 +214,12 @@ describe('history routes', () => {
 
   it('player: invalid nick is 400 with the v1 message, unknown nick is 404', async () => {
     await setup();
-    const bad = await get('/api/history/players/Ol%20eh');
+    const bad = await get('/api/history/players/Al%20ex');
     expect(bad.statusCode).toBe(400);
     expect(bad.json<{ message: string }>().message).toBe(
       'Нік може містити лише латинські літери, цифри і _ (до 16 символів)',
     );
-    const none = await get('/api/history/players/Nobody');
+    const none = await get('/api/history/players/Steve_09');
     expect(none.statusCode).toBe(404);
     expect(none.json()).toEqual({
       error: 'not_found',

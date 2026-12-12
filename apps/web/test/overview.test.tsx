@@ -95,8 +95,8 @@ const MC_RUNNING: McState = {
   status: 'running',
   startedAt: new Date(Date.now() - 3 * 3600_000).toISOString(),
   players: [
-    { name: 'Notch', op: true, dimension: null, pos: null },
-    { name: 'dinnerbone', op: false, dimension: null, pos: null },
+    { name: 'Steve_01', op: true, dimension: null, pos: null },
+    { name: 'Alex', op: false, dimension: null, pos: null },
   ],
   online: 2,
   max: 20,
@@ -216,7 +216,7 @@ describe('McWidget', () => {
     expect(screen.getByText('працює 3 год')).toBeInTheDocument();
     expect(screen.getByText('TPS 20.0')).toBeInTheDocument();
     expect(screen.getByText('2 з 20')).toBeInTheDocument();
-    expect(screen.getByLabelText('Notch')).toHaveTextContent('N');
+    expect(screen.getByLabelText('Steve_01')).toHaveTextContent('S');
     expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
       'Перезапустити',
       'Зупинити',

@@ -23,12 +23,12 @@ describe('history schemas', () => {
   it('PlayerTotalSchema parses an example', () => {
     expect(
       PlayerTotalSchema.parse({
-        player: 'Steve',
+        player: 'Steve_01',
         seconds: 3600,
         sessions: 2,
         lastSeen: 1765000000000,
       }),
-    ).toEqual({ player: 'Steve', seconds: 3600, sessions: 2, lastSeen: 1765000000000 });
+    ).toEqual({ player: 'Steve_01', seconds: 3600, sessions: 2, lastSeen: 1765000000000 });
   });
 
   it('ActivityDaySchema parses an example and rejects a bad day format', () => {
@@ -66,7 +66,7 @@ describe('history schemas', () => {
   });
 
   it('HistoryEventSchema parses an example with and without a player', () => {
-    const withPlayer = { id: 1, at: 1765000000000, kind: 'join', player: 'Steve', text: null };
+    const withPlayer = { id: 1, at: 1765000000000, kind: 'join', player: 'Steve_01', text: null };
     const serverEvent = {
       id: 2,
       at: 1765000001000,
@@ -85,7 +85,7 @@ describe('history schemas', () => {
 
   it('PlayerDetailSchema parses an example with open and closed sessions', () => {
     const detail = {
-      player: 'Steve',
+      player: 'Steve_01',
       firstSeen: 1764000000000,
       lastSeen: 1765000000000,
       totalSeconds: 7200,

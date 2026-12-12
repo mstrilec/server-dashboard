@@ -16,10 +16,10 @@ const COORD_MSG = 'Координати мають бути числами в м
 
 describe('assertNick', () => {
   it('accepts valid nicks', () => {
-    expect(assertNick('Oleh_1')).toBe('Oleh_1');
+    expect(assertNick('Steve_01')).toBe('Steve_01');
     expect(assertNick('a'.repeat(16))).toHaveLength(16);
   });
-  it.each(['Ol eh', 'Ole;h', 'Олег', '', 'a'.repeat(17), 'a\nb', 'Oleh\n'])(
+  it.each(['Al ex', 'Ale;x', 'Алекс', '', 'a'.repeat(17), 'a\nb', 'Alex\n'])(
     'rejects %j',
     (nick) => {
       expect(() => assertNick(nick)).toThrow(InvalidInputError);
@@ -30,11 +30,13 @@ describe('assertNick', () => {
 
 describe('buildTeleport', () => {
   it('player target', () => {
-    expect(buildTeleport({ who: 'Andrii', to: { player: 'Max' } })).toBe('tp Andrii Max');
+    expect(buildTeleport({ who: 'ded_control', to: { player: 'Steve_01' } })).toBe(
+      'tp ded_control Steve_01',
+    );
   });
   it('coordinate target', () => {
-    expect(buildTeleport({ who: 'Andrii', to: { x: 212, y: 64, z: -1034 } })).toBe(
-      'tp Andrii 212 64 -1034',
+    expect(buildTeleport({ who: 'ded_control', to: { x: 212, y: 64, z: -1034 } })).toBe(
+      'tp ded_control 212 64 -1034',
     );
   });
   it('floors non-integers', () => {
@@ -58,36 +60,36 @@ describe('buildTeleport', () => {
     );
   });
   it('rejects bad nicks on both sides', () => {
-    expect(() => buildTeleport({ who: 'A;b', to: { player: 'Max' } })).toThrow(NICK_MSG);
-    expect(() => buildTeleport({ who: 'A', to: { player: 'M ax' } })).toThrow(NICK_MSG);
+    expect(() => buildTeleport({ who: 'A;b', to: { player: 'Steve_01' } })).toThrow(NICK_MSG);
+    expect(() => buildTeleport({ who: 'A', to: { player: 'St eve' } })).toThrow(NICK_MSG);
   });
 });
 
 describe('buildOp / buildDeop', () => {
   it('builds', () => {
-    expect(buildOp('Max')).toBe('op Max');
-    expect(buildDeop('Max')).toBe('deop Max');
+    expect(buildOp('Steve_01')).toBe('op Steve_01');
+    expect(buildDeop('Steve_01')).toBe('deop Steve_01');
   });
   it('rejects bad nick', () => {
-    expect(() => buildOp('Ma x')).toThrow(InvalidInputError);
+    expect(() => buildOp('St eve')).toThrow(InvalidInputError);
     expect(() => buildDeop('Ма')).toThrow(InvalidInputError);
   });
 });
 
 describe('buildKick', () => {
   it('no reason', () => {
-    expect(buildKick('Oleh')).toBe('kick Oleh');
-    expect(buildKick('Oleh', '  \n ')).toBe('kick Oleh');
+    expect(buildKick('Alex')).toBe('kick Alex');
+    expect(buildKick('Alex', '  \n ')).toBe('kick Alex');
   });
   it('collapses newlines', () => {
-    expect(buildKick('Oleh', 'афк\nдовго')).toBe('kick Oleh афк довго');
-    expect(buildKick('Oleh', 'a\r\nstop\r\n\r\nb\u0007c')).toBe('kick Oleh a stop b c');
+    expect(buildKick('Alex', 'афк\nдовго')).toBe('kick Alex афк довго');
+    expect(buildKick('Alex', 'a\r\nstop\r\n\r\nb\u0007c')).toBe('kick Alex a stop b c');
   });
   it('truncates to 100 chars', () => {
-    expect(buildKick('Oleh', 'x'.repeat(150))).toBe(`kick Oleh ${'x'.repeat(100)}`);
+    expect(buildKick('Alex', 'x'.repeat(150))).toBe(`kick Alex ${'x'.repeat(100)}`);
   });
   it('rejects bad nick', () => {
-    expect(() => buildKick('Ol eh', 'x')).toThrow(NICK_MSG);
+    expect(() => buildKick('Al ex', 'x')).toThrow(NICK_MSG);
   });
 });
 
@@ -109,10 +111,13 @@ describe('normalizeConsoleCommand', () => {
     expect(normalizeConsoleCommand('  list ')).toBe('list');
     expect(normalizeConsoleCommand('//list')).toBe('/list');
   });
-  it.each(['', '   ', '/', 'say a\nop Max', 'say a\rb', 'x'.repeat(257)])('rejects %j', (raw) => {
-    expect(() => normalizeConsoleCommand(raw)).toThrow(InvalidInputError);
-    expect(() => normalizeConsoleCommand(raw)).toThrow(CMD_MSG);
-  });
+  it.each(['', '   ', '/', 'say a\nop Steve_01', 'say a\rb', 'x'.repeat(257)])(
+    'rejects %j',
+    (raw) => {
+      expect(() => normalizeConsoleCommand(raw)).toThrow(InvalidInputError);
+      expect(() => normalizeConsoleCommand(raw)).toThrow(CMD_MSG);
+    },
+  );
   it('accepts 256 chars', () => {
     expect(normalizeConsoleCommand('x'.repeat(256))).toHaveLength(256);
   });

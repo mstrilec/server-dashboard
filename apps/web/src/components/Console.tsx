@@ -10,7 +10,7 @@ export type LineKind = 'panel' | 'error' | 'warn' | 'join' | null;
 const TIMESTAMP = /^\[[^\]]*\d{2}:\d{2}:\d{2}[^\]]*\]/;
 // The level tag right after the timestamp: "[Server thread/WARN]".
 const LEVEL = /^\s*\[[^\]]*\/(WARN|ERROR)\]/;
-// "…]: Oleh joined the game" — a nick, not chat ("<Oleh> joined the game").
+// "…]: Alex joined the game" — a nick, not chat ("<Alex> joined the game").
 const JOINED = /\]: [A-Za-z0-9_]{1,16} joined the game$/;
 // C0 and C1 controls: xterm reads 0x9b as CSI and 0x9d as OSC, like ESC [ and ESC ].
 // eslint-disable-next-line no-control-regex

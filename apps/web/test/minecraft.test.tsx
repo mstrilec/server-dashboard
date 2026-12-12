@@ -88,14 +88,14 @@ const RUNNING: McState = {
   startedAt: new Date(Date.now() - (3 * 3600 + 12 * 60) * 1000).toISOString(),
   players: [
     {
-      name: 'Max',
+      name: 'Steve_01',
       op: false,
       dimension: 'minecraft:overworld',
       pos: { x: 212.4, y: 64, z: -1034.7 },
     },
-    { name: 'Oleh', op: true, dimension: 'minecraft:overworld', pos: { x: 198, y: 70, z: -1012 } },
+    { name: 'Alex', op: true, dimension: 'minecraft:overworld', pos: { x: 198, y: 70, z: -1012 } },
     {
-      name: 'Andrii',
+      name: 'ded_control',
       op: false,
       dimension: 'minecraft:the_nether',
       pos: { x: 30, y: 88, z: -125 },
@@ -272,35 +272,39 @@ describe('MinecraftPage', () => {
   it('«Кікнути» opens a dialog and posts the kick with the reason', async () => {
     const fetchMock = mockApi();
     renderPage(RUNNING);
-    await userEvent.click(within(players()).getByRole('button', { name: /Oleh/ }));
+    await userEvent.click(within(players()).getByRole('button', { name: /Alex/ }));
     await userEvent.click(within(players()).getByRole('button', { name: 'Кікнути' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Кікнути Oleh?' });
+    const dialog = await screen.findByRole('dialog', { name: 'Кікнути Alex?' });
     await userEvent.type(within(dialog).getByLabelText("Причина (необов'язково)"), 'афк');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Кікнути' }));
     await waitFor(() =>
-      expect(posts(fetchMock, '/api/minecraft/players/Oleh/kick')).toEqual([{ reason: 'афк' }]),
+      expect(posts(fetchMock, '/api/minecraft/players/Alex/kick')).toEqual([{ reason: 'афк' }]),
     );
   });
 
   it('a kick without a reason sends an empty body', async () => {
     const fetchMock = mockApi();
     renderPage(RUNNING);
-    await userEvent.click(within(players()).getByRole('button', { name: /Max/ }));
+    await userEvent.click(within(players()).getByRole('button', { name: /Steve_01/ }));
     await userEvent.click(within(players()).getByRole('button', { name: 'Кікнути' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Кікнути Max?' });
+    const dialog = await screen.findByRole('dialog', { name: 'Кікнути Steve_01?' });
     await userEvent.type(within(dialog).getByLabelText("Причина (необов'язково)"), '   ');
     await userEvent.click(within(dialog).getByRole('button', { name: 'Кікнути' }));
-    await waitFor(() => expect(posts(fetchMock, '/api/minecraft/players/Max/kick')).toEqual([{}]));
+    await waitFor(() =>
+      expect(posts(fetchMock, '/api/minecraft/players/Steve_01/kick')).toEqual([{}]),
+    );
   });
 
   it('an op player offers «Забрати op», others «Видати op»', async () => {
     const fetchMock = mockApi();
     renderPage(RUNNING);
-    await userEvent.click(within(players()).getByRole('button', { name: /Oleh/ }));
+    await userEvent.click(within(players()).getByRole('button', { name: /Alex/ }));
     expect(within(players()).getByRole('button', { name: 'Забрати op' })).toBeInTheDocument();
-    await userEvent.click(within(players()).getByRole('button', { name: /Max/ }));
+    await userEvent.click(within(players()).getByRole('button', { name: /Steve_01/ }));
     await userEvent.click(within(players()).getByRole('button', { name: 'Видати op' }));
-    await waitFor(() => expect(posts(fetchMock, '/api/minecraft/players/Max/op')).toHaveLength(1));
+    await waitFor(() =>
+      expect(posts(fetchMock, '/api/minecraft/players/Steve_01/op')).toHaveLength(1),
+    );
   });
 
   it('says nobody is online when the list is empty', () => {
@@ -347,7 +351,7 @@ describe('TeleportForm', () => {
     await userEvent.click(within(form()).getByRole('button', { name: 'Телепортувати' }));
     await waitFor(() =>
       expect(posts(fetchMock, '/api/minecraft/teleport')).toEqual([
-        { who: 'Max', to: { x: -12.5, y: 64, z: 7.5 } },
+        { who: 'Steve_01', to: { x: -12.5, y: 64, z: 7.5 } },
       ]),
     );
   });
@@ -355,16 +359,16 @@ describe('TeleportForm', () => {
   it('«Телепортувати» on a player fills «Кого»; «До кого» leaves that player out', async () => {
     const fetchMock = mockApi();
     renderPage(RUNNING);
-    await userEvent.click(within(players()).getByRole('button', { name: /Andrii/ }));
+    await userEvent.click(within(players()).getByRole('button', { name: /ded_control/ }));
     await userEvent.click(within(players()).getByRole('button', { name: 'Телепортувати' }));
-    expect(within(form()).getByLabelText('Кого')).toHaveValue('Andrii');
+    expect(within(form()).getByLabelText('Кого')).toHaveValue('ded_control');
     const target = within(form()).getByLabelText('До кого');
-    expect(within(target).queryByRole('option', { name: 'Andrii' })).not.toBeInTheDocument();
-    await userEvent.selectOptions(target, 'Oleh');
+    expect(within(target).queryByRole('option', { name: 'ded_control' })).not.toBeInTheDocument();
+    await userEvent.selectOptions(target, 'Alex');
     await userEvent.click(within(form()).getByRole('button', { name: 'Телепортувати' }));
     await waitFor(() =>
       expect(posts(fetchMock, '/api/minecraft/teleport')).toEqual([
-        { who: 'Andrii', to: { player: 'Oleh' } },
+        { who: 'ded_control', to: { player: 'Alex' } },
       ]),
     );
   });
@@ -452,7 +456,7 @@ describe('avatarTone', () => {
   const TONES = ['ac', 'ok', 'warn', 'info', 'c2'];
 
   it('gives the same nick the same tone', () => {
-    for (const nick of ['Max', 'Oleh', 'ded_control', 'A'])
+    for (const nick of ['Steve_01', 'Alex', 'ded_control', 'A'])
       expect(avatarTone(nick)).toBe(avatarTone(nick));
   });
 
@@ -490,37 +494,37 @@ describe('console lines', () => {
   };
 
   it('classifies panel echo, errors, warnings and joins', () => {
-    expect(classifyLine('[Панель] tp Andrii Max')).toBe('panel');
+    expect(classifyLine('[Панель] tp ded_control Steve_01')).toBe('panel');
     expect(classifyLine('[19:01:02] [Server thread/ERROR] [mod/]: boom')).toBe('error');
     expect(classifyLine('[19:01:02] [Server thread/WARN] [mod/]: hmm')).toBe('warn');
-    expect(classifyLine('[19:01:02] [Server thread/INFO]: Oleh joined the game')).toBe('join');
+    expect(classifyLine('[19:01:02] [Server thread/INFO]: Alex joined the game')).toBe('join');
     expect(classifyLine('[19:01:02] [Server thread/INFO]: Saved the game')).toBeNull();
     expect(classifyLine('ERRORS were none')).toBeNull();
   });
 
   it('leaves chat plain even when it mimics the panel, a level or a join', () => {
-    const chat = '[19:01:02] [Server thread/INFO] [minecraft/MinecraftServer]: <Max> ';
+    const chat = '[19:01:02] [Server thread/INFO] [minecraft/MinecraftServer]: <Steve_01> ';
     expect(classifyLine(`${chat}[Панель] stop`)).toBeNull();
     expect(classifyLine(`${chat}ERROR WARN`)).toBeNull();
     expect(classifyLine(`${chat}[x/ERROR]`)).toBeNull();
-    expect(classifyLine(`${chat}Oleh joined the game`)).toBeNull();
+    expect(classifyLine(`${chat}Alex joined the game`)).toBeNull();
     expect(colorizeLine(`${chat}[Панель] stop`, palette)).not.toContain('240;178;62');
   });
 
   it('drops C1 controls that xterm would read as CSI / OSC', () => {
-    expect(colorizeLine('<Max> \u009b2J', palette)).toBe('<Max> 2J');
-    expect(colorizeLine('<Max> \u009d8;;http://x\u0007link', palette)).toBe(
-      '<Max> 8;;http://xlink',
+    expect(colorizeLine('<Steve_01> \u009b2J', palette)).toBe('<Steve_01> 2J');
+    expect(colorizeLine('<Steve_01> \u009d8;;http://x\u0007link', palette)).toBe(
+      '<Steve_01> 8;;http://xlink',
     );
   });
 
   it('dims the timestamp, colours the rest with 24-bit SGR and drops raw ESC', () => {
-    expect(colorizeLine('[19:14:40] [Server thread/INFO]: Oleh joined the game', palette)).toBe(
+    expect(colorizeLine('[19:14:40] [Server thread/INFO]: Alex joined the game', palette)).toBe(
       '\x1b[38;2;94;106;128m[19:14:40]\x1b[39m' +
-        '\x1b[38;2;111;163;91m [Server thread/INFO]: Oleh joined the game\x1b[39m',
+        '\x1b[38;2;111;163;91m [Server thread/INFO]: Alex joined the game\x1b[39m',
     );
-    expect(colorizeLine('[Панель] op Oleh', palette)).toBe(
-      '\x1b[38;2;240;178;62m[Панель] op Oleh\x1b[39m',
+    expect(colorizeLine('[Панель] op Alex', palette)).toBe(
+      '\x1b[38;2;240;178;62m[Панель] op Alex\x1b[39m',
     );
     expect(colorizeLine('plain \x1b]0;evil\x07text', palette)).toBe('plain ]0;eviltext');
   });
@@ -530,7 +534,7 @@ describe('console lines', () => {
       `\x1b[38;2;${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(';')}m`;
     expect(colorizeLine('[Панель] list', palette)).toContain(fg(palette.ac));
     expect(
-      colorizeLine('[19:01:02] [Server thread/INFO]: Oleh joined the game', palette),
+      colorizeLine('[19:01:02] [Server thread/INFO]: Alex joined the game', palette),
     ).toContain(fg(palette.ok));
     expect(colorizeLine('[19:01:02] [Server thread/WARN] [mod/]: hmm', palette)).toContain(
       fg(palette.warn),
@@ -610,8 +614,8 @@ describe('console lines', () => {
   it('the page streams the minecraft container log into the console', () => {
     mockApi();
     renderPage(RUNNING, [
-      { type: 'log', containerId: 'mc1', lines: ['[19:15:02] Made Oleh a server operator'] },
+      { type: 'log', containerId: 'mc1', lines: ['[19:15:02] Made Alex a server operator'] },
     ]);
-    expect(terminals.at(-1)!.out).toContain('Made Oleh a server operator');
+    expect(terminals.at(-1)!.out).toContain('Made Alex a server operator');
   });
 });
