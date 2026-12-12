@@ -116,7 +116,12 @@ interface Setup {
 let current: RestartScheduler | null = null;
 
 function setup(
-  opts: { settings?: ScheduleSettings; send?: (cmd: string) => Promise<string>; mc?: FakeMc } = {},
+  opts: {
+    settings?: ScheduleSettings;
+    send?: (cmd: string) => Promise<string>;
+    mc?: FakeMc;
+    lastRestart?: () => RestartResult | null;
+  } = {},
 ): Setup {
   const mc = opts.mc ?? new FakeMc();
   const send = vi.fn<(cmd: string, opts?: RconSendOptions) => Promise<string>>(
@@ -130,7 +135,12 @@ function setup(
   });
   const logger = { info: vi.fn(), warn: vi.fn() };
   const scheduler = new RestartScheduler({
-    store: { getSchedule: () => settings, setSchedule, recordRestart },
+    store: {
+      getSchedule: () => settings,
+      setSchedule,
+      recordRestart,
+      lastRestart: opts.lastRestart ?? (() => null),
+    },
     mc: mc as unknown as ConstructorParameters<typeof RestartScheduler>[0]['mc'],
     rcon,
     tz: TZ,
@@ -167,6 +177,28 @@ describe('RestartScheduler', () => {
     expect(ScheduleStateSchema.parse(s.scheduler.state())).toBeTruthy();
     await advanceTo(T - 5 * MIN - 1);
     expect(s.send).not.toHaveBeenCalled();
+  });
+
+  it('seeds the last result from the store, so it survives a panel restart', async () => {
+    const stored: RestartResult = { at: T - DAY, outcome: 'cancelled_save', durationSec: null };
+    const s = setup({ lastRestart: () => stored });
+    expect(s.scheduler.state().lastResult).toEqual(stored);
+    s.scheduler.start();
+    expect(s.scheduler.state().lastResult).toEqual(stored);
+    await advanceTo(T);
+    await advanceTo(T + 2 * MIN);
+    s.mc.set('running');
+    expect(s.scheduler.state().lastResult).toEqual({ at: T, outcome: 'ok', durationSec: 120 });
+  });
+
+  it('a store that cannot read the last result leaves it null and warns', () => {
+    const s = setup({
+      lastRestart: () => {
+        throw new Error('db locked');
+      },
+    });
+    expect(s.scheduler.state().lastResult).toBeNull();
+    expect(s.logger.warn).toHaveBeenCalledTimes(1);
   });
 
   it('full sequence: three warnings, save, restart, ok with the duration from T', async () => {

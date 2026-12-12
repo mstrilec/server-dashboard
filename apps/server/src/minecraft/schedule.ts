@@ -59,7 +59,7 @@ export function nextRunAt(time: string, now: number, tz: string): number {
 }
 
 export interface RestartSchedulerDeps {
-  store: Pick<HistoryStore, 'getSchedule' | 'setSchedule' | 'recordRestart'>;
+  store: Pick<HistoryStore, 'getSchedule' | 'setSchedule' | 'recordRestart' | 'lastRestart'>;
   mc: Pick<McService, 'state' | 'refresh' | 'restart' | 'on' | 'off'>;
   rcon: Rcon;
   tz: string;
@@ -88,6 +88,12 @@ export class RestartScheduler {
 
   constructor(private readonly deps: RestartSchedulerDeps) {
     this.settings = deps.store.getSchedule();
+    // The last result outlives panel restarts and deploys: it is the newest `restart` event.
+    try {
+      this.lastResult = deps.store.lastRestart();
+    } catch (err) {
+      deps.logger?.warn({ err }, 'could not read the last restart result');
+    }
   }
 
   start(): void {

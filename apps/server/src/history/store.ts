@@ -1,5 +1,6 @@
 import {
   dayKey,
+  RestartOutcomeSchema,
   zonedToUtc,
   type ActivityDay,
   type ChatMessage,
@@ -215,6 +216,21 @@ export class HistoryStore {
   recordRestart(r: RestartResult): void {
     const text = r.durationSec === null ? r.outcome : `${r.outcome} ${r.durationSec}`;
     this.insertRow(r.at, 'restart', null, text, null);
+  }
+
+  /** The newest recorded restart result; null when there is none or its text is unreadable. */
+  lastRestart(): RestartResult | null {
+    const row = this.db
+      .prepare(
+        "SELECT at, text FROM events WHERE kind = 'restart' ORDER BY at DESC, id DESC LIMIT 1",
+      )
+      .get() as { at: number; text: string | null } | undefined;
+    if (!row) return null;
+    const [outcome, duration] = (row.text ?? '').trim().split(/\s+/);
+    const parsed = RestartOutcomeSchema.safeParse(outcome);
+    if (!parsed.success) return null;
+    const sec = duration !== undefined && /^\d+(\.\d+)?$/.test(duration) ? Number(duration) : null;
+    return { at: row.at, outcome: parsed.data, durationSec: sec };
   }
 
   getIngest(): IngestState | null {

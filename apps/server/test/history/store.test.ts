@@ -341,4 +341,18 @@ describe('HistoryStore', () => {
     expect([...first, ...rest].map((m) => m.text).sort()).toEqual(['m0', 'm1', 'm2', 'm3']);
     expect(store.chat({ limit: 3, beforeMs: T0 })).toHaveLength(0);
   });
+
+  it('lastRestart() reads the newest restart event back', () => {
+    make();
+    expect(store.lastRestart()).toBeNull();
+    store.recordRestart({ at: T0, outcome: 'cancelled_save', durationSec: null });
+    store.recordRestart({ at: T0 + DAY, outcome: 'ok', durationSec: 95 });
+    expect(store.lastRestart()).toEqual({ at: T0 + DAY, outcome: 'ok', durationSec: 95 });
+    store.recordRestart({ at: T0 + 2 * DAY, outcome: 'skipped_stopped', durationSec: null });
+    expect(store.lastRestart()).toEqual({
+      at: T0 + 2 * DAY,
+      outcome: 'skipped_stopped',
+      durationSec: null,
+    });
+  });
 });
