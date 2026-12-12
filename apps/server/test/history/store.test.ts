@@ -257,4 +257,56 @@ describe('HistoryStore', () => {
     expect(store.tps(0).map((p) => p.at)).toEqual([now - 29 * DAY, now]);
     expect(store.tps(now)).toHaveLength(1);
   });
+
+  it('a server start after a crash ends open sessions at the last event, not at the start', () => {
+    make();
+    store.insert({ kind: 'join', at: T0, player: 'Alex' });
+    store.insert({ kind: 'join', at: T0 + 10 * MIN, player: 'Steve_01' });
+    store.insert({ kind: 'chat', at: T0 + 30 * MIN, player: 'Alex', text: 'hi' });
+    // crash: no `Stopping server`; the server comes back five hours later
+    store.insert({ kind: 'server_start', at: T0 + 5 * HOUR });
+    const totals = store.playerTotals('all', T0 + 6 * HOUR);
+    expect(totals.find((t) => t.player === 'Alex')!.seconds).toBe(1800);
+    expect(totals.find((t) => t.player === 'Steve_01')!.seconds).toBe(1200);
+    expect(store.player('Alex', T0 + 6 * HOUR)!.sessions[0]).toEqual({
+      start: T0,
+      end: T0 + 30 * MIN,
+    });
+    expect(store.activity(T0 + 6 * HOUR).at(-1)!.seconds).toBe(3000);
+  });
+
+  it('a crash end is raised to the newest TPS sample before the start, capped at the start', () => {
+    make();
+    const pt = (at: number) => ({ at, tps: 20, mspt: 5, worstDim: 'Overworld', worstTps: 20 });
+    store.insert({ kind: 'join', at: T0, player: 'Alex' });
+    store.recordTps(pt(T0 + 50 * MIN));
+    store.recordTps(pt(T0 + 6 * HOUR)); // after the new start: not evidence of the old run
+    store.insert({ kind: 'server_start', at: T0 + 5 * HOUR });
+    expect(store.player('Alex', T0 + 7 * HOUR)!.sessions[0]).toEqual({
+      start: T0,
+      end: T0 + 50 * MIN,
+    });
+  });
+
+  it('a clean stop then start keeps sessions ending at the stop', () => {
+    make();
+    store.insert({ kind: 'join', at: T0, player: 'Alex' });
+    store.insert({ kind: 'server_stop', at: T0 + HOUR });
+    store.insert({ kind: 'server_start', at: T0 + 2 * HOUR });
+    expect(store.player('Alex', T0 + 3 * HOUR)!.sessions[0]).toEqual({
+      start: T0,
+      end: T0 + HOUR,
+    });
+  });
+
+  it('closing events never end a session that starts after them (out-of-order input)', () => {
+    make();
+    store.insert({ kind: 'join', at: T0 + 2 * HOUR, player: 'Alex' });
+    store.insert({ kind: 'leave', at: T0 + HOUR, player: 'Alex' });
+    store.insert({ kind: 'server_stop', at: T0 + HOUR });
+    expect(store.player('Alex', T0 + 3 * HOUR)!.sessions[0]).toEqual({
+      start: T0 + 2 * HOUR,
+      end: null,
+    });
+  });
 });

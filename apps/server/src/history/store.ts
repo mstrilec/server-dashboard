@@ -125,7 +125,7 @@ export class HistoryStore {
       }
       if (!ok) return false;
       if (e.kind === 'join') {
-        this.closeSessions(e.at, e.player);
+        this.closeSessions(e.at, e.at, e.player);
         this.db
           .prepare('INSERT INTO sessions(player, start, end) VALUES (?, ?, NULL)')
           .run(e.player, e.at);
@@ -133,11 +133,15 @@ export class HistoryStore {
         this.db
           .prepare(
             `UPDATE sessions SET end = ? WHERE id = (
-               SELECT id FROM sessions WHERE player = ? AND end IS NULL ORDER BY start DESC LIMIT 1)`,
+               SELECT id FROM sessions WHERE player = ? AND end IS NULL AND start <= ?
+               ORDER BY start DESC LIMIT 1)`,
           )
-          .run(e.at, e.player);
-      } else if (e.kind === 'server_start' || e.kind === 'server_stop') {
-        this.closeSessions(e.at, null);
+          .run(e.at, e.player, e.at);
+      } else if (e.kind === 'server_start') {
+        // Must run before touchLastEvent: it needs the last event of the previous run.
+        this.closeSessions(this.previousRunEnd(e.at), e.at, null);
+      } else if (e.kind === 'server_stop') {
+        this.closeSessions(e.at, e.at, null);
       }
       this.touchLastEvent(e.at);
       return true;
@@ -145,14 +149,32 @@ export class HistoryStore {
     return run(ev);
   }
 
-  private closeSessions(at: number, player: string | null): void {
+  /**
+   * Ends the open sessions (of `player`, or everyone's) that started by `upTo`, the time of the
+   * closing event, at `end`; a session never ends before it starts. Sessions starting after the
+   * event (out-of-order input) stay open.
+   */
+  private closeSessions(end: number, upTo: number, player: string | null): void {
+    const set = 'UPDATE sessions SET end = MAX(start, ?) WHERE end IS NULL AND start <= ?';
     if (player === null) {
-      this.db.prepare('UPDATE sessions SET end = ? WHERE end IS NULL').run(at);
+      this.db.prepare(set).run(end, upTo);
     } else {
-      this.db
-        .prepare('UPDATE sessions SET end = ? WHERE end IS NULL AND player = ?')
-        .run(at, player);
+      this.db.prepare(`${set} AND player = ?`).run(end, upTo, player);
     }
+  }
+
+  /**
+   * A `server_start` with sessions still open means the previous run ended without `Stopping
+   * server` (crash, OOM, kill, power loss): those players were last seen at the last logged
+   * event, or the newest TPS sample of that run if later, never after the new start.
+   */
+  private previousRunEnd(startAt: number): number {
+    const last = this.getSetting<number>('last_event_at');
+    const tps = this.db.prepare('SELECT MAX(at) AS at FROM tps WHERE at < ?').get(startAt) as {
+      at: number | null;
+    };
+    const end = Math.max(last ?? -Infinity, tps.at ?? -Infinity);
+    return Number.isFinite(end) ? Math.min(end, startAt) : startAt;
   }
 
   recordTps(p: TpsPoint): void {
