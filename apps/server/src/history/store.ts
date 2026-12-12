@@ -43,6 +43,22 @@ function escapeLike(s: string): string {
   return s.replace(/[\\%_]/g, (c) => `\\${c}`);
 }
 
+/** Keyset page condition: before (at, id) in `ORDER BY at DESC, id DESC`; no id = `at < ?`. */
+function cursor(
+  where: string[],
+  args: (string | number)[],
+  beforeMs: number,
+  beforeId: number | undefined,
+): void {
+  if (beforeId === undefined) {
+    where.push('at < ?');
+    args.push(beforeMs);
+  } else {
+    where.push('(at < ? OR (at = ? AND id < ?))');
+    args.push(beforeMs, beforeMs, beforeId);
+  }
+}
+
 /** Minecraft history (events, sessions, TPS, ingest state, schedule) in its own SQLite file. */
 export class HistoryStore {
   private readonly db: Database.Database;
@@ -292,17 +308,19 @@ export class HistoryStore {
     return this.dayStart(this.addDays(key, 1));
   }
 
+  /**
+   * Newest first. The page cursor is `beforeMs` (+ `beforeId`): rows strictly older than the
+   * last one shown in (at, id) order, so rows sharing its millisecond are not skipped. Without
+   * `beforeId` it is the older `at < beforeMs`.
+   */
   events(
     beforeMs: number | null,
     limit: number,
-    opts: { kind?: HistoryEventKind; sinceMs?: number } = {},
+    opts: { kind?: HistoryEventKind; sinceMs?: number; beforeId?: number } = {},
   ): HistoryEvent[] {
     const where = ["kind <> 'chat'"];
     const args: (string | number)[] = [];
-    if (beforeMs !== null) {
-      where.push('at < ?');
-      args.push(beforeMs);
-    }
+    if (beforeMs !== null) cursor(where, args, beforeMs, opts.beforeId);
     if (opts.kind !== undefined) {
       where.push('kind = ?');
       args.push(opts.kind);
@@ -325,13 +343,13 @@ export class HistoryStore {
     player?: string;
     day?: string;
     beforeMs?: number | null;
+    beforeId?: number;
     limit: number;
   }): ChatMessage[] {
     const where = ["kind = 'chat'"];
     const args: (string | number)[] = [];
     if (q.beforeMs !== undefined && q.beforeMs !== null) {
-      where.push('at < ?');
-      args.push(q.beforeMs);
+      cursor(where, args, q.beforeMs, q.beforeId);
     }
     if (q.player) {
       where.push('player = ?');

@@ -309,4 +309,36 @@ describe('HistoryStore', () => {
       end: null,
     });
   });
+
+  it('pages through events that share the boundary millisecond with an (at, id) cursor', () => {
+    make();
+    store.insert({ kind: 'join', at: T0, player: 'Alex' });
+    store.insert({ kind: 'join', at: T0 + 1, player: 'Steve_01' });
+    store.insert({ kind: 'join', at: T0 + 1, player: 'ded_control' });
+    store.insert({ kind: 'join', at: T0 + 1, player: 'Steve_02' });
+    store.insert({ kind: 'leave', at: T0 + 2, player: 'Alex' });
+    const seen: string[] = [];
+    let page = store.events(null, 2);
+    while (page.length > 0) {
+      seen.push(...page.map((e) => `${e.kind}:${e.player}`));
+      const last = page[page.length - 1]!;
+      page = store.events(last.at, 2, { beforeId: last.id });
+    }
+    expect(seen).toHaveLength(5);
+    expect(new Set(seen).size).toBe(5);
+    // without an id the old `at < before` behaviour stays
+    expect(store.events(T0 + 1, 10).map((e) => e.player)).toEqual(['Alex']);
+  });
+
+  it('pages through chat messages that share the boundary millisecond', () => {
+    make();
+    for (const [i, who] of ['Alex', 'Steve_01', 'ded_control', 'Steve_02'].entries()) {
+      store.insert({ kind: 'chat', at: T0, player: who, text: `m${i}` });
+    }
+    const first = store.chat({ limit: 3 });
+    const last = first[first.length - 1]!;
+    const rest = store.chat({ limit: 3, beforeMs: last.at, beforeId: last.id });
+    expect([...first, ...rest].map((m) => m.text).sort()).toEqual(['m0', 'm1', 'm2', 'm3']);
+    expect(store.chat({ limit: 3, beforeMs: T0 })).toHaveLength(0);
+  });
 });

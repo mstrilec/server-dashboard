@@ -48,6 +48,23 @@ export const HistoryEventSchema = z.object({
 });
 export type HistoryEvent = z.infer<typeof HistoryEventSchema>;
 
+/**
+ * Page cursor of the event and chat feeds (`?before=&beforeId=`): rows strictly older than the
+ * last one shown, in the feeds' `(at, id)` order, so rows sharing its millisecond are not
+ * skipped. `beforeId` is optional for older clients (`before` alone means `at < before`) but
+ * is only valid together with `before`.
+ */
+export const HistoryCursorSchema = z
+  .object({
+    before: z.number().int().min(0).optional(),
+    beforeId: z.number().int().min(1).optional(),
+  })
+  .refine((c) => c.beforeId === undefined || c.before !== undefined, {
+    message: 'beforeId needs before',
+    path: ['beforeId'],
+  });
+export type HistoryCursor = z.infer<typeof HistoryCursorSchema>;
+
 export const ChatMessageSchema = z.object({
   id: z.number(),
   at: z.number(),

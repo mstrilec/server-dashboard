@@ -4,6 +4,7 @@ import {
   zonedToUtc,
   type ActivityDay,
   type ChatMessage,
+  type HistoryCursor,
   type HistoryEvent,
   type HistoryRange,
   type PlayerDetail,
@@ -66,19 +67,28 @@ export function dayRange(day: string, tz: string): { start: number; end: number 
   };
 }
 
-const nextBefore = <T extends { at: number }>(page: T[]) =>
-  page.length < PAGE_SIZE ? undefined : page[page.length - 1]!.at;
+/** The cursor after a full page: its last (oldest) row, by time and id (rows can share a ms). */
+export function nextBefore<T extends { at: number; id: number }>(
+  page: T[],
+): HistoryCursor | undefined {
+  const last = page[page.length - 1];
+  return page.length < PAGE_SIZE || !last ? undefined : { before: last.at, beforeId: last.id };
+}
+
+function setCursor(params: URLSearchParams, c: HistoryCursor | undefined): void {
+  if (c?.before !== undefined) params.set('before', String(c.before));
+  if (c?.beforeId !== undefined) params.set('beforeId', String(c.beforeId));
+}
 
 /** Newest first; `day` narrows the feed to that day; «ще» goes on from the oldest event shown. */
 export function useEventFeed(day: string | null, tz: string) {
   return useInfiniteQuery({
     queryKey: ['history', 'events', day, tz],
-    initialPageParam: undefined as number | undefined,
+    initialPageParam: undefined as HistoryCursor | undefined,
     queryFn: ({ pageParam }) => {
       const range = day ? dayRange(day, tz) : null;
       const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
-      const before = pageParam ?? range?.end;
-      if (before !== undefined) params.set('before', String(before));
+      setCursor(params, pageParam ?? (range ? { before: range.end } : undefined));
       if (range) params.set('since', String(range.start));
       return api<HistoryEvent[]>(`/api/history/events?${params}`);
     },
@@ -96,13 +106,13 @@ export interface ChatFilter {
 export function useChat({ q, player, day }: ChatFilter) {
   return useInfiniteQuery({
     queryKey: ['history', 'chat', q, player, day],
-    initialPageParam: undefined as number | undefined,
+    initialPageParam: undefined as HistoryCursor | undefined,
     queryFn: ({ pageParam }) => {
       const params = new URLSearchParams({ limit: String(PAGE_SIZE) });
       if (q) params.set('q', q);
       if (player) params.set('player', player);
       if (day) params.set('day', day);
-      if (pageParam !== undefined) params.set('before', String(pageParam));
+      setCursor(params, pageParam);
       return api<ChatMessage[]>(`/api/history/chat?${params}`);
     },
     getNextPageParam: nextBefore,

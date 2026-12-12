@@ -1,4 +1,9 @@
-import { HistoryEventKindSchema, HistoryRangeSchema, type ApiError } from '@sd/shared';
+import {
+  HistoryCursorSchema,
+  HistoryEventKindSchema,
+  HistoryRangeSchema,
+  type ApiError,
+} from '@sd/shared';
 import type { FastifyInstance, FastifyReply } from 'fastify';
 import { z } from 'zod';
 import { assertNick, InvalidInputError } from '../minecraft/commands.js';
@@ -25,24 +30,34 @@ function isRealDate(day: string): boolean {
 
 const PlayersQuery = z.object({ range: HistoryRangeSchema.default('week') });
 const TpsQuery = z.object({ hours: optional(int(1, 720)) });
-const EventsQuery = z.object({
-  before: optional(int(0)),
-  limit: optional(int(1, 200)),
-  kind: optional(HistoryEventKindSchema),
-  since: optional(int(0)),
-});
-const ChatQuery = z.object({
-  q: optional(z.string().max(100)),
-  player: optional(z.string()),
-  day: optional(
-    z
-      .string()
-      .regex(/^\d{4}-\d{2}-\d{2}$/)
-      .refine(isRealDate),
-  ),
-  before: optional(int(0)),
-  limit: optional(int(1, 200)),
-});
+/** Query strings are coerced here; the cursor's own rules come from the shared schema. */
+const cursorOk = (q: { before?: number | undefined; beforeId?: number | undefined }): boolean =>
+  HistoryCursorSchema.safeParse({ before: q.before, beforeId: q.beforeId }).success;
+
+const EventsQuery = z
+  .object({
+    before: optional(int(0)),
+    beforeId: optional(int(1)),
+    limit: optional(int(1, 200)),
+    kind: optional(HistoryEventKindSchema),
+    since: optional(int(0)),
+  })
+  .refine(cursorOk);
+const ChatQuery = z
+  .object({
+    q: optional(z.string().max(100)),
+    player: optional(z.string()),
+    day: optional(
+      z
+        .string()
+        .regex(/^\d{4}-\d{2}-\d{2}$/)
+        .refine(isRealDate),
+    ),
+    before: optional(int(0)),
+    beforeId: optional(int(1)),
+    limit: optional(int(1, 200)),
+  })
+  .refine(cursorOk);
 
 export async function registerHistoryRoutes(
   app: FastifyInstance,
@@ -71,8 +86,9 @@ export async function registerHistoryRoutes(
   app.get('/api/history/events', async (request, reply) => {
     const q = EventsQuery.safeParse(request.query);
     if (!q.success) return bad(reply);
-    const { before, limit, kind, since } = q.data;
+    const { before, beforeId, limit, kind, since } = q.data;
     return store.events(before ?? null, limit ?? 50, {
+      ...(beforeId !== undefined ? { beforeId } : {}),
       ...(kind !== undefined ? { kind } : {}),
       ...(since !== undefined ? { sinceMs: since } : {}),
     });
@@ -81,7 +97,7 @@ export async function registerHistoryRoutes(
   app.get('/api/history/chat', async (request, reply) => {
     const q = ChatQuery.safeParse(request.query);
     if (!q.success) return bad(reply);
-    const { q: text, player, day, before, limit } = q.data;
+    const { q: text, player, day, before, beforeId, limit } = q.data;
     if (player !== undefined) {
       try {
         assertNick(player);
@@ -95,6 +111,7 @@ export async function registerHistoryRoutes(
       ...(player !== undefined ? { player } : {}),
       ...(day !== undefined ? { day } : {}),
       beforeMs: before ?? null,
+      ...(beforeId !== undefined ? { beforeId } : {}),
       limit: limit ?? 50,
     });
   });

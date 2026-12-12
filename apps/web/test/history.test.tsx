@@ -11,7 +11,14 @@ import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { formatDuration } from '../src/lib/format';
-import { activityLevel, activityWeeks, eventText, worstLags } from '../src/lib/history';
+import {
+  activityLevel,
+  activityWeeks,
+  eventText,
+  nextBefore,
+  PAGE_SIZE,
+  worstLags,
+} from '../src/lib/history';
 import { ChatLog } from '../src/pages/history/ChatLog';
 import { EventFeed } from '../src/pages/history/EventFeed';
 import { HistoryPage } from '../src/pages/history/HistoryPage';
@@ -166,6 +173,14 @@ describe('worstLags', () => {
   });
 });
 
+describe('nextBefore', () => {
+  it('points past the last row by time and id, so rows sharing its ms are not skipped', () => {
+    const page = Array.from({ length: PAGE_SIZE }, (_, i) => ({ id: 500 - i, at: 1000 }));
+    expect(nextBefore(page)).toEqual({ before: 1000, beforeId: 500 - PAGE_SIZE + 1 });
+    expect(nextBefore(page.slice(1))).toBeUndefined();
+  });
+});
+
 describe('TpsChart', () => {
   it('lists the worst moments in the server time zone', async () => {
     const now = Date.now();
@@ -274,6 +289,7 @@ describe('EventFeed', () => {
     const urls = calls(fetchMock, '/api/history/events');
     expect(urls[0]!.searchParams.get('limit')).toBe('50');
     expect(urls[1]!.searchParams.get('before')).toBe(String(oldest));
+    expect(urls[1]!.searchParams.get('beforeId')).toBe(String(first.at(-1)!.id));
     expect(screen.queryByRole('button', { name: 'ще' })).not.toBeInTheDocument();
   });
 

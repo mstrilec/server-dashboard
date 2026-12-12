@@ -119,6 +119,37 @@ describe('history routes', () => {
     expect(older.json<{ at: number }[]>().every((e) => e.at < page[2]!.at)).toBe(true);
   });
 
+  it('events and chat: a (before, beforeId) cursor keeps rows that share the boundary ms', async () => {
+    await setup();
+    const at = T0 + 90 * MIN;
+    for (const player of ['Alex', 'Steve_01', 'ded_control']) {
+      store.insert({ kind: 'join', at, player });
+      store.insert({ kind: 'chat', at, player, text: `hi from ${player}` });
+    }
+    for (const feed of ['events', 'chat']) {
+      const first = (await get(`/api/history/${feed}?limit=2`)).json<
+        { id: number; at: number }[]
+      >();
+      expect(first.map((r) => r.at)).toEqual([at, at]);
+      const last = first[1]!;
+      const res = await get(`/api/history/${feed}?limit=2&before=${last.at}&beforeId=${last.id}`);
+      expect(res.statusCode).toBe(200);
+      const next = res.json<{ id: number; at: number }[]>();
+      expect(next[0]).toMatchObject({ at });
+      expect(next[0]!.id).toBeLessThan(last.id);
+    }
+  });
+
+  it('events and chat: beforeId needs before and must be a positive integer', async () => {
+    await setup();
+    for (const feed of ['events', 'chat']) {
+      expect((await get(`/api/history/${feed}?beforeId=5`)).statusCode).toBe(400);
+      expect((await get(`/api/history/${feed}?before=5&beforeId=0`)).statusCode).toBe(400);
+      expect((await get(`/api/history/${feed}?before=5&beforeId=x`)).statusCode).toBe(400);
+      expect((await get(`/api/history/${feed}?before=5&beforeId=`)).statusCode).toBe(200);
+    }
+  });
+
   it('events: limit bounds and bad before are 400', async () => {
     await setup();
     expect((await get('/api/history/events?limit=500')).statusCode).toBe(400);
