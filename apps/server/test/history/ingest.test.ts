@@ -155,6 +155,75 @@ describe('LogIngestor polling', () => {
     expect(count()).toBe(5);
   });
 
+  it('waits for a rotated archive that is not there yet instead of losing the old tail', async () => {
+    const a = join1('10:00:00');
+    const b = chat('10:05:00', 'Alex', 'hi');
+    const c = leave1('23:59:00');
+    latest(a, b);
+    const ing = make();
+    await ing.backfill();
+    appendFileSync(join(dir, 'latest.log'), c + '\n');
+    // log4j2 renames latest.log first and gzips it in the background
+    renameSync(join(dir, 'latest.log'), join(dir, '2026-12-10-1.log'));
+    latest(join1('00:06:00', '11Dec2026'));
+    const before = store.getIngest();
+    await ing.poll();
+    expect(count()).toBe(2);
+    expect(store.getIngest()).toEqual(before); // nothing consumed yet
+    gz('2026-12-10-1.log.gz', [a, b, c]);
+    rmSync(join(dir, '2026-12-10-1.log'));
+    await ing.poll();
+    expect(kinds()).toEqual([
+      'join:ded_control',
+      'chat:Alex',
+      'leave:ded_control',
+      'join:ded_control',
+    ]);
+  });
+
+  it('gives up waiting for the archive after 3 polls, then catches up when it appears', async () => {
+    latest(join1('10:00:00'));
+    const ing = make();
+    await ing.backfill();
+    appendFileSync(join(dir, 'latest.log'), leave1('11:00:00') + '\n');
+    renameSync(join(dir, 'latest.log'), join(dir, 'old.txt'));
+    latest(chat('00:06:00', 'Alex', 'new', '11Dec2026'));
+    await ing.poll();
+    await ing.poll();
+    expect(count()).toBe(1);
+    await ing.poll(); // third attempt: go on with the new file
+    expect(count()).toBe(2);
+    gz('2026-12-10-1.log.gz', [join1('10:00:00'), leave1('11:00:00')], Date.now() + 1000);
+    await ing.poll(); // an archive newer than the last poll is a rotation: re-read it
+    expect(count()).toBe(3);
+  });
+
+  it('detects a rotation by an archive newer than the last poll when the inode is reused', async () => {
+    latest(join1('10:00:00'));
+    const ing = make();
+    await ing.backfill();
+    const st = store.getIngest()!;
+    store.setIngest({ ...st, polledAt: Date.now() - 5000 });
+    appendFileSync(join(dir, 'latest.log'), leave1('11:00:00') + '\n');
+    gz('2026-12-10-1.log.gz', [join1('10:00:00'), leave1('11:00:00')]);
+    // same file truncated and rewritten in place, longer than the old offset
+    writeFileSync(
+      join(dir, 'latest.log'),
+      [
+        chat('00:06:00', 'Alex', 'a long enough message to pass the old offset', '11Dec2026'),
+        chat('00:07:00', 'Steve_01', 'and one more line after it', '11Dec2026'),
+      ].join('\n') + '\n',
+    );
+    await ing.poll();
+    expect(String(store.getIngest()!.inode)).toBe(String(st.inode));
+    expect(kinds()).toEqual([
+      'join:ded_control',
+      'leave:ded_control',
+      'chat:Alex',
+      'chat:Steve_01',
+    ]);
+  });
+
   it('catches up archives from several rotations missed while down', async () => {
     latest(join1('10:00:00'));
     const ing = make();

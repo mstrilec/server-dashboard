@@ -11,7 +11,7 @@ const ARCHIVE_RE = /^(\d{4}-\d{2}-\d{2})-(\d+)\.log\.gz$/;
 const NEWLINE = 0x0a;
 /** Archives touched this long before the last successful poll are still re-read on rotation. */
 const MTIME_SLACK_MS = 60_000;
-/** A half-written archive is retried this many polls before it is skipped. */
+/** A half-written or not yet written archive is waited for this many polls before going on. */
 const MAX_ROTATION_ATTEMPTS = 3;
 
 export interface IngestLogger {
@@ -122,7 +122,11 @@ export class LogIngestor {
       const state = this.store.getIngest();
       let from = 0;
       if (state) {
-        const rotated = String(state.inode) !== inode || size < state.offset;
+        // An archive written after the last poll also means a rotation (the inode may be reused).
+        const rotated =
+          String(state.inode) !== inode ||
+          size < state.offset ||
+          (await this.archivedSince(state.polledAt));
         if (rotated) {
           if (!(await this.catchUpArchives(state))) return;
         } else {
@@ -138,14 +142,33 @@ export class LogIngestor {
     }
   }
 
-  /** Re-reads archives that may hold lines we never saw; false = retry on the next poll. */
+  /** Whether the newest archive was written after `polledAt` (unknown poll time: no). */
+  private async archivedSince(polledAt: number | undefined): Promise<boolean> {
+    if (polledAt === undefined) return false;
+    const newest = (await this.archives()).at(-1);
+    return newest !== undefined && Math.floor(await this.mtime(newest)) > polledAt;
+  }
+
+  /**
+   * Re-reads archives that may hold lines we never saw; false = retry on the next poll.
+   * log4j2 renames latest.log first and gzips it in the background, so a rotation can be seen
+   * before its archive exists: with no archive touched since the last poll, wait for it.
+   * Waiting and half-written archives share one limit of polls, after which it goes on.
+   */
   private async catchUpArchives(state: IngestState): Promise<boolean> {
     const names = await this.archives();
     const newest = names[names.length - 1];
-    const since = state.polledAt ? state.polledAt - MTIME_SLACK_MS : Infinity;
+    const since = state.polledAt !== undefined ? state.polledAt - MTIME_SLACK_MS : null;
     const wanted: string[] = [];
+    let fresh = 0;
     for (const name of names) {
-      if (name === newest || (await this.mtime(name)) >= since) wanted.push(name);
+      const isFresh = since !== null && (await this.mtime(name)) >= since;
+      if (isFresh) fresh++;
+      if (isFresh || name === newest) wanted.push(name);
+    }
+    if (since !== null && fresh === 0 && ++this.rotationAttempts < MAX_ROTATION_ATTEMPTS) {
+      this.log.debug({ dir: this.dir }, 'minecraft log rotated; waiting for its archive');
+      return false;
     }
     let failed = false;
     for (const name of wanted) {
