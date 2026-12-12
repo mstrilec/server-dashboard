@@ -93,14 +93,42 @@ describe('LogIngestor backfill', () => {
     expect(store.isBackfilled()).toBe(true);
   });
 
-  it('survives a missing logs dir', async () => {
+  it('survives a missing logs dir and backfills once it appears', async () => {
     rmSync(dir, { recursive: true, force: true });
     const ing = make();
     expect(await ing.backfill()).toEqual({ files: 0, events: 0 });
     await ing.poll();
     await ing.poll();
     expect(logger.debug).toHaveBeenCalledTimes(1);
+    expect(store.isBackfilled()).toBe(false);
     mkdirSync(dir);
+    gz('2026-12-09-1.log.gz', [join1('11:00:00', '09Dec2026')]);
+    latest(leave1('12:00:00', '09Dec2026'));
+    await ing.poll();
+    expect(store.isBackfilled()).toBe(true);
+    expect(kinds()).toEqual(['join:ded_control', 'leave:ded_control']);
+  });
+
+  it('a failed backfill does not stop ingestion: start() keeps polling and retries it', async () => {
+    latest(join1('10:00:00'));
+    const real = store.markBackfilled.bind(store);
+    let fail = true;
+    vi.spyOn(store, 'markBackfilled').mockImplementation(() => {
+      if (fail) throw new Error('SQLITE_BUSY');
+      real();
+    });
+    const ing = make();
+    await ing.start();
+    expect(logger.warn).toHaveBeenCalledWith(
+      expect.objectContaining({ err: expect.any(Error) }),
+      expect.stringContaining('backfill'),
+    );
+    expect(store.isBackfilled()).toBe(false);
+    fail = false;
+    await vi.waitFor(() => expect(store.isBackfilled()).toBe(true));
+    appendFileSync(join(dir, 'latest.log'), leave1('10:30:00') + '\n');
+    await vi.waitFor(() => expect(count()).toBe(2));
+    ing.stop();
   });
 });
 

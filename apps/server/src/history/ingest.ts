@@ -55,8 +55,13 @@ export class LogIngestor {
     this.log = deps.logger ?? silent;
   }
 
+  /**
+   * One-time import of everything in the logs dir. While the dir does not exist (Minecraft
+   * never started yet, volume not mounted) it is not marked done, so it runs once it appears.
+   */
   async backfill(): Promise<{ files: number; events: number }> {
     if (this.store.isBackfilled()) return { files: 0, events: 0 };
+    if (!(await this.dirExists())) return { files: 0, events: 0 };
     let files = 0;
     let events = 0;
     for (const name of await this.archives()) {
@@ -88,10 +93,15 @@ export class LogIngestor {
     return { files, events };
   }
 
+  /** Backfills, then polls until `stop()`; a failed backfill is retried by the polls. */
   async start(): Promise<void> {
-    await this.backfill();
+    try {
+      await this.backfill();
+    } catch (err) {
+      this.log.warn({ err }, 'minecraft log backfill failed; retrying on the next poll');
+    }
     if (this.stopped) return;
-    this.schedule(0);
+    this.schedule(this.store.isBackfilled() ? 0 : this.pollMs);
   }
 
   stop(): void {
@@ -113,6 +123,10 @@ export class LogIngestor {
   /** One polling step; public so tests can drive it without timers. */
   async poll(): Promise<void> {
     if (this.stopped) return;
+    if (!this.store.isBackfilled()) {
+      await this.backfill(); // reads latest.log too; the next poll tails it
+      return;
+    }
     const handle = await this.openLatest();
     if (!handle) return;
     try {
@@ -184,6 +198,23 @@ export class LogIngestor {
     return true;
   }
 
+  private async dirExists(): Promise<boolean> {
+    try {
+      await stat(this.dir);
+      return true;
+    } catch (err) {
+      if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
+      this.noteMissing();
+      return false;
+    }
+  }
+
+  /** One `debug` per streak of the logs dir or latest.log being absent. */
+  private noteMissing(): void {
+    if (!this.missing) this.log.debug({ dir: this.dir }, 'minecraft logs not found');
+    this.missing = true;
+  }
+
   private async mtime(name: string): Promise<number> {
     try {
       return (await stat(join(this.dir, name))).mtimeMs;
@@ -217,8 +248,7 @@ export class LogIngestor {
       return handle;
     } catch (err) {
       if ((err as NodeJS.ErrnoException).code !== 'ENOENT') throw err;
-      if (!this.missing) this.log.debug({ dir: this.dir }, 'minecraft latest.log not found');
-      this.missing = true;
+      this.noteMissing();
       return null;
     }
   }
