@@ -147,9 +147,14 @@ sampler.start();
 smart.start();
 containers.watch();
 // McService polls every 5 s only while a dashboard watches; keep its state fresh otherwise
-// (TPS sampler, history's "server running", overview, scheduled restart).
-const mcRefresh = setInterval(() => void minecraft.refresh(), 60_000);
+// (TPS sampler, history's "server running", overview, scheduled restart). The first refresh runs
+// right away so the state is not `unknown` for the first minute.
+const refreshMinecraft = (): void => {
+  minecraft.refresh().catch((err) => app.log.warn({ err }, 'minecraft state refresh failed'));
+};
+const mcRefresh = setInterval(refreshMinecraft, 60_000);
 mcRefresh.unref();
+refreshMinecraft();
 
 for (const signal of ['SIGINT', 'SIGTERM'] as const) {
   process.once(signal, () => {
