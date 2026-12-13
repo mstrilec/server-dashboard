@@ -12,6 +12,7 @@ import { OverviewPage } from './pages/overview/OverviewPage';
 
 // xterm doubles the bundle; only the Minecraft and Logs tabs need it.
 const MinecraftPage = lazyPage(() => import('./pages/minecraft/MinecraftPage'), 'MinecraftPage');
+const PacksPage = lazyPage(() => import('./pages/minecraft/packs/PacksPage'), 'PacksPage');
 const LogsPage = lazyPage(() => import('./pages/logs/LogsPage'), 'LogsPage');
 // recharts stays out of the main bundle, as on the overview.
 const HistoryPage = lazyPage(() => import('./pages/history/HistoryPage'), 'HistoryPage');
@@ -71,6 +72,16 @@ export function AppRoutes() {
             <RouteErrorBoundary>
               <Suspense>
                 <MinecraftPage />
+              </Suspense>
+            </RouteErrorBoundary>
+          }
+        />
+        <Route
+          path="minecraft/packs"
+          element={
+            <RouteErrorBoundary>
+              <Suspense>
+                <PacksPage />
               </Suspense>
             </RouteErrorBoundary>
           }
