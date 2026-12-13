@@ -12,6 +12,7 @@ import { OverviewPage } from './pages/overview/OverviewPage';
 
 // xterm doubles the bundle; only the Minecraft and Logs tabs need it.
 const MinecraftPage = lazyPage(() => import('./pages/minecraft/MinecraftPage'), 'MinecraftPage');
+const PacksPage = lazyPage(() => import('./pages/minecraft/packs/PacksPage'), 'PacksPage');
 const LogsPage = lazyPage(() => import('./pages/logs/LogsPage'), 'LogsPage');
 // recharts stays out of the main bundle, as on the overview.
 const HistoryPage = lazyPage(() => import('./pages/history/HistoryPage'), 'HistoryPage');
@@ -35,9 +36,9 @@ function RequireAuth({ children }: { children: ReactNode }) {
     }
     return (
       <main className="mx-auto flex min-h-dvh max-w-[360px] flex-col justify-center gap-4 px-6">
-        <p>{me.error.message}. Перевір, чи працює панель на сервері.</p>
+        <p>{me.error.message}. Check that the panel is running on the server.</p>
         <Button className="self-start" onClick={() => void me.refetch()}>
-          Спробувати ще раз
+          Try again
         </Button>
       </main>
     );
@@ -71,6 +72,16 @@ export function AppRoutes() {
             <RouteErrorBoundary>
               <Suspense>
                 <MinecraftPage />
+              </Suspense>
+            </RouteErrorBoundary>
+          }
+        />
+        <Route
+          path="minecraft/packs"
+          element={
+            <RouteErrorBoundary>
+              <Suspense>
+                <PacksPage />
               </Suspense>
             </RouteErrorBoundary>
           }

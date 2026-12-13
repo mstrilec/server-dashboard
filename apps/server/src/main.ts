@@ -19,6 +19,7 @@ import { WorldService } from './minecraft/world.js';
 import { createRcon } from './minecraft/rcon.js';
 import { MetricsHistory } from './metrics/history.js';
 import { MetricsSampler } from './metrics/sampler.js';
+import { PacksService } from './packs/service.js';
 import { cachedSystemInfo } from './system/info.js';
 
 const config = loadConfig(process.env);
@@ -77,6 +78,14 @@ const systemInfo = cachedSystemInfo({
 
 const smart = new SmartService(config.smartPath);
 
+// Period days follow the log file names, which are dated in the user's zone.
+const packs = new PacksService({
+  dir: config.packsDir,
+  current: config.mcPack,
+  tz: config.timezone,
+  logger: { warn: (obj, msg) => app.log.warn(obj, msg) },
+});
+
 const historyStore = new HistoryStore(
   join(config.dataDir, 'mc-history.db'),
   config.timezone,
@@ -127,12 +136,14 @@ const app = await buildApp({
   smart,
   history: historyStore,
   schedule,
+  packs,
 });
 app.addHook('onClose', async () => {
   schedule.stop(); // first: no restart step may run against closing services
   clearInterval(mcRefresh);
   sampler.stop();
   smart.stop();
+  packs.stop();
   minecraft.stopPolling();
   world.stopPolling();
   await rcon.close();
@@ -165,4 +176,5 @@ for (const signal of ['SIGINT', 'SIGTERM'] as const) {
 await app.listen({ port: config.port, host: config.host });
 tpsSampler.start();
 schedule.start();
+packs.start();
 void ingestor.start().catch((err) => app.log.error({ err }, 'minecraft log ingestion failed'));

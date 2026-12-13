@@ -150,7 +150,7 @@ describe('login', () => {
     const a = await app();
     const res = await login(a, 'nope');
     expect(res.statusCode).toBe(401);
-    expect(res.json()).toEqual({ error: 'bad_password', message: 'Неправильний пароль' });
+    expect(res.json()).toEqual({ error: 'bad_password', message: 'Wrong password' });
     expect(ApiErrorSchema.safeParse(res.json()).success).toBe(true);
     expect(res.headers['set-cookie']).toBeUndefined();
   });
@@ -182,7 +182,7 @@ describe('login', () => {
     expect(res.statusCode).toBe(429);
     expect(res.json()).toEqual({
       error: 'too_many',
-      message: 'Забагато спроб. Спробуй за хвилину',
+      message: 'Too many attempts. Try again in a minute',
     });
   });
 
@@ -228,7 +228,7 @@ describe('session', () => {
     const a = await app();
     const anon = await a.inject({ method: 'GET', url: '/api/auth/me' });
     expect(anon.statusCode).toBe(401);
-    expect(anon.json()).toEqual({ error: 'unauthorized', message: 'Потрібно увійти' });
+    expect(anon.json()).toEqual({ error: 'unauthorized', message: 'Sign in required' });
 
     const cookie = extractSessionCookie((await login(a, TEST_PASSWORD)).headers['set-cookie']);
     const me = await a.inject({ method: 'GET', url: '/api/auth/me', headers: { cookie } });
@@ -278,7 +278,7 @@ describe('session', () => {
     const a = await app();
     const unknown = await a.inject({ method: 'GET', url: '/api/whatever' });
     expect(unknown.statusCode).toBe(401);
-    expect(unknown.json()).toEqual({ error: 'unauthorized', message: 'Потрібно увійти' });
+    expect(unknown.json()).toEqual({ error: 'unauthorized', message: 'Sign in required' });
     const logout = await a.inject({
       method: 'POST',
       url: '/api/auth/logout',
@@ -385,7 +385,10 @@ describe('origin check', () => {
     const a = await app();
     const res = await login(a, TEST_PASSWORD, { origin: 'http://evil.test' });
     expect(res.statusCode).toBe(403);
-    expect(res.json()).toEqual({ error: 'bad_origin', message: 'Запит з недозволеного джерела' });
+    expect(res.json()).toEqual({
+      error: 'bad_origin',
+      message: 'Request from a disallowed origin',
+    });
     expect(res.headers['set-cookie']).toBeUndefined();
   });
 

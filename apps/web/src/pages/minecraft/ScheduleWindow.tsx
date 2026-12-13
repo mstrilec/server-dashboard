@@ -8,10 +8,10 @@ import { formatIn, useSaveSchedule, useSchedule } from '../../lib/schedule';
 import { formatDateTime, UI_TZ, useNow } from '../../lib/time';
 
 const PHASE_TEXT = {
-  countdown: 'попереджаю гравців…',
-  saving: 'зберігаю світ…',
-  restarting: 'перезапускаю…',
-  waiting: 'чекаю, поки підніметься…',
+  countdown: 'warning players…',
+  saving: 'saving the world…',
+  restarting: 'restarting…',
+  waiting: 'waiting for it to come up…',
 } as const;
 
 const COMPLETE_TIME = /^([01]\d|2[0-3]):[0-5]\d$/;
@@ -37,20 +37,20 @@ export function ScheduleWindow({ index, className }: { index?: number; className
 
   let next: string | null = null;
   if (state) {
-    if (!state.settings.enabled) next = 'вимкнено';
+    if (!state.settings.enabled) next = 'off';
     else next = state.nextRunAt === null ? '—' : formatIn(state.nextRunAt - now);
   }
 
   return (
-    <Window title="нічний перезапуск" index={index} className={className}>
+    <Window title="nightly restart" index={index} className={className}>
       {query.isError ? (
         <ErrorNotice>{query.error.message}</ErrorNotice>
       ) : !state ? (
-        <p className="text-[13px] text-sub">Завантажую…</p>
+        <p className="text-[13px] text-sub">Loading…</p>
       ) : (
         <div className="flex flex-col gap-3 text-[13px]">
           <div className="flex items-center justify-between gap-3">
-            <span id="schedule-switch-label">перезапуск щодня</span>
+            <span id="schedule-switch-label">restart daily</span>
             <button
               type="button"
               role="switch"
@@ -76,7 +76,7 @@ export function ScheduleWindow({ index, className }: { index?: number; className
             <Input
               type="time"
               step={60}
-              aria-label="час перезапуску"
+              aria-label="restart time"
               aria-invalid={save.isError || undefined}
               aria-describedby={save.isError ? 'schedule-error' : undefined}
               value={draft}
@@ -92,18 +92,18 @@ export function ScheduleWindow({ index, className }: { index?: number; className
               }}
               className="w-32"
             />
-            <span className="text-mut">за Києвом</span>
+            <span className="text-mut">Kyiv time</span>
           </div>
           {save.isError && (
             <p id="schedule-error" role="alert" className="text-bad">
               {save.error.message}
             </p>
           )}
-          <p className="tabular-nums">{`наступний: ${next}`}</p>
+          <p className="tabular-nums">{`next: ${next}`}</p>
           {state.phase !== 'idle' && <p className="text-warn">{PHASE_TEXT[state.phase]}</p>}
           {state.lastResult && (
             <p className="text-sub">
-              {`остання подія: ${restartLabel(state.lastResult.outcome, state.lastResult.durationSec)} · ${formatDateTime(state.lastResult.at, UI_TZ)}`}
+              {`last event: ${restartLabel(state.lastResult.outcome, state.lastResult.durationSec)} · ${formatDateTime(state.lastResult.at, UI_TZ)}`}
             </p>
           )}
         </div>

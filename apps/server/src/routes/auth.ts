@@ -23,7 +23,7 @@ export async function registerAuthRoutes(app: FastifyInstance, config: Config): 
           errorResponseBuilder: () => ({
             statusCode: 429,
             error: 'too_many',
-            message: 'Забагато спроб. Спробуй за хвилину',
+            message: 'Too many attempts. Try again in a minute',
           }),
         },
       },
@@ -31,11 +31,11 @@ export async function registerAuthRoutes(app: FastifyInstance, config: Config): 
     async (request, reply) => {
       const body = LoginBody.safeParse(request.body);
       if (!body.success) {
-        return reply.code(400).send({ error: 'bad_request', message: 'Потрібен пароль' });
+        return reply.code(400).send({ error: 'bad_request', message: 'Password required' });
       }
       if (!(await verifyPassword(config.passwordHash, body.data.password))) {
         request.log.warn({ ip: request.ip }, 'failed login attempt');
-        return reply.code(401).send({ error: 'bad_password', message: 'Неправильний пароль' });
+        return reply.code(401).send({ error: 'bad_password', message: 'Wrong password' });
       }
       request.session.set('authed', true);
       return reply.code(204).send();

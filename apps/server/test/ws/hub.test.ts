@@ -121,7 +121,7 @@ describe('ws hub', () => {
   it('names the containers channel when Docker is unreachable, then recovers on change', async () => {
     const { f, ws, next } = await connect();
     const message =
-      "Немає зв'язку з Docker (socket-proxy). Перевір: docker compose -f deploy/compose.yml ps";
+      'Cannot reach Docker (socket-proxy). Check: docker compose -f deploy/compose.yml ps';
     vi.spyOn(f.containers, 'list').mockRejectedValueOnce(new DockerUnavailableError());
     send(ws, { type: 'subscribe', channel: 'containers' });
     expect(await next()).toEqual({ type: 'error', message, channel: 'containers' });
@@ -141,13 +141,13 @@ describe('ws hub', () => {
   it('answers invalid messages and unknown containers with errors', async () => {
     const { ws, next } = await connect();
     ws.send('not json');
-    expect(await next()).toEqual({ type: 'error', message: 'Невідоме повідомлення' });
+    expect(await next()).toEqual({ type: 'error', message: 'Unknown message' });
     send(ws, { type: 'subscribe', channel: 'nope' });
-    expect(await next()).toEqual({ type: 'error', message: 'Невідоме повідомлення' });
+    expect(await next()).toEqual({ type: 'error', message: 'Unknown message' });
     send(ws, { type: 'subscribe', channel: 'logs:ghost' });
     expect(await next()).toEqual({
       type: 'error',
-      message: 'Контейнер не знайдено',
+      message: 'Container not found',
       channel: 'logs:ghost',
     });
     expect(logs.streamLogs).not.toHaveBeenCalled();
@@ -159,7 +159,7 @@ describe('ws hub', () => {
     send(ws, { type: 'subscribe', channel: 'logs:x' });
     expect(await next()).toEqual({
       type: 'error',
-      message: 'Не вдалося отримати логи',
+      message: 'Could not fetch logs',
       channel: 'logs:x',
     });
   });
@@ -365,11 +365,11 @@ describe('ws hub minecraft channel', () => {
     const other = await open();
     send(a.ws, { type: 'subscribe', channel: 'logs:mc1' });
     await settle();
-    mc.emit('echo', ['[Панель] op Alex', 'Made Alex a server operator']);
+    mc.emit('echo', ['[Panel] op Alex', 'Made Alex a server operator']);
     expect(await a.next()).toEqual({
       type: 'log',
       containerId: 'mc1',
-      lines: ['[Панель] op Alex', 'Made Alex a server operator'],
+      lines: ['[Panel] op Alex', 'Made Alex a server operator'],
     });
     await settle();
     expect(other.msgs).toEqual([]);

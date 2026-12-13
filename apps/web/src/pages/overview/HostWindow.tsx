@@ -40,7 +40,7 @@ export function HostWindow({
   return (
     <Window index={index} className={className}>
       <Metric label="cpu" value={metrics ? `${Math.round(metrics.cpu.percent)}%` : '—'} />
-      <Sparkline values={cpu} max={100} height={46} label="cpu за останню хвилину" />
+      <Sparkline values={cpu} max={100} height={46} label="cpu, last minute" />
       <div className="mt-3.5">
         <Metric label="ram" value={pct(ram)} />
         <Bar value={ram ?? 0} label="ram" />

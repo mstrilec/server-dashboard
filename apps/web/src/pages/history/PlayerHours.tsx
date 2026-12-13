@@ -7,9 +7,9 @@ import { formatDuration } from '../../lib/format';
 import { usePlayerTotals } from '../../lib/history';
 
 const RANGES = [
-  { value: 'week', label: 'тиждень' },
-  { value: 'month', label: 'місяць' },
-  { value: 'all', label: 'увесь час' },
+  { value: 'week', label: 'week' },
+  { value: 'month', label: 'month' },
+  { value: 'all', label: 'all time' },
 ] as const;
 
 /** Cells in a bar; the leader fills all of them. */
@@ -46,21 +46,21 @@ export function PlayerHours({
   const max = rows[0]?.seconds ?? 0;
 
   return (
-    <Window title="хто скільки грав" index={index} className={className}>
+    <Window title="play time" index={index} className={className}>
       <div className="flex flex-col gap-3">
         <Segmented
           value={range}
           onValueChange={setRange}
           options={RANGES}
-          aria-label="період"
+          aria-label="period"
           className="self-start"
         />
         {totals.isPending ? (
-          <p className="text-[13px] text-mut">завантажую…</p>
+          <p className="text-[13px] text-mut">loading…</p>
         ) : totals.isError ? (
           <ErrorNotice>{totals.error.message}</ErrorNotice>
         ) : rows.length === 0 ? (
-          <p className="text-[13px] text-mut">за цей час ніхто не грав</p>
+          <p className="text-[13px] text-mut">nobody played in this period</p>
         ) : (
           <ul className="flex flex-col gap-1.5">
             {rows.map((p) => (

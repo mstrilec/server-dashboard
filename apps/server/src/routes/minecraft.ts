@@ -14,7 +14,7 @@ import {
   type McService,
 } from '../minecraft/service.js';
 
-const BAD_REQUEST: ApiError = { error: 'bad_request', message: 'Некоректний запит' };
+const BAD_REQUEST: ApiError = { error: 'bad_request', message: 'Invalid request' };
 class BadBody extends Error {}
 
 const NickParamsSchema = z.object({ nick: z.string() });

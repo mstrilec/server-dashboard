@@ -29,7 +29,7 @@ function ChartTooltip({
     <div className="rounded-md border border-line bg-s1 px-2.5 py-1.5 text-xs">
       <div className="text-mut tabular-nums">{formatClock(p.at, tz)}</div>
       <div className="font-semibold tabular-nums">
-        {p.tps.toFixed(1)} tps · {Math.round(p.mspt)} мс
+        {p.tps.toFixed(1)} tps · {Math.round(p.mspt)} ms
       </div>
     </div>
   );
@@ -110,13 +110,13 @@ export function TpsChart({
   const worst = worstLags(lagList);
 
   let body;
-  if (tps.isPending) body = <p className="text-[13px] text-mut">завантажую…</p>;
+  if (tps.isPending) body = <p className="text-[13px] text-mut">loading…</p>;
   else if (tps.isError) body = <ErrorNotice>{tps.error.message}</ErrorNotice>;
-  else if (tps.data.length === 0) body = <p className="text-[13px] text-mut">даних ще немає</p>;
+  else if (tps.data.length === 0) body = <p className="text-[13px] text-mut">no data yet</p>;
   else body = <Chart points={tps.data} lags={lagList} tz={tz} />;
 
   return (
-    <Window title="tps за добу" index={index} className={className}>
+    <Window title="tps over 24 h" index={index} className={className}>
       <div className="flex flex-col gap-3">
         {body}
         {lags.isError ? (
@@ -124,7 +124,7 @@ export function TpsChart({
         ) : (
           worst.length > 0 && (
             <div>
-              <h3 className="mb-1 text-[12px] text-mut">найгірші моменти</h3>
+              <h3 className="mb-1 text-[12px] text-mut">worst moments</h3>
               <ul className="flex flex-col gap-0.5 text-[13px] text-sub tabular-nums">
                 {worst.map((l) => (
                   <li key={l.id}>

@@ -119,8 +119,8 @@ describe('Neofetch', () => {
     expect(screen.getByText('maksym@strlts-server')).toBeInTheDocument();
     expect(rowValue('os')).toHaveTextContent('Ubuntu 24.04.3 LTS');
     expect(rowValue('kernel')).toHaveTextContent('6.8.0-155-generic');
-    expect(rowValue('uptime')).toHaveTextContent('1 год 25 хв');
-    expect(rowValue('docker')).toHaveTextContent('29.10.1 · 8 контейнерів');
+    expect(rowValue('uptime')).toHaveTextContent('1 h 25 min');
+    expect(rowValue('docker')).toHaveTextContent('29.10.1 · 8 containers');
     expect(rowValue('cpu')).toHaveTextContent('i5-9400F (6)');
     expect(rowValue('memory')).toHaveTextContent('11.2 / 31 GiB');
     expect(rowValue('disk')).toHaveTextContent('90 / 232 GB');
@@ -136,16 +136,16 @@ describe('Neofetch nvme line', () => {
   };
 
   it('shows wear and temperature for a fresh report', () => {
-    expect(nvme(SMART)).toHaveTextContent(/^знос 3% · 34°C$/);
+    expect(nvme(SMART)).toHaveTextContent(/^wear 3% · 34°C$/);
   });
 
   it('leaves out an unknown temperature', () => {
-    expect(nvme({ ...SMART, temperatureC: null })).toHaveTextContent(/^знос 3%$/);
+    expect(nvme({ ...SMART, temperatureC: null })).toHaveTextContent(/^wear 3%$/);
   });
 
   it.each([
     ['stale', { ...SMART, stale: true }],
-    ['unreadable', { configured: true, readable: false, error: 'звіт не читається' }],
+    ['unreadable', { configured: true, readable: false, error: 'report is unreadable' }],
     ['unconfigured', { configured: false }],
     ['loading', undefined],
   ] as Array<[string, SmartReport | undefined]>)('shows «—» when %s', (_n, smart) => {
@@ -158,7 +158,7 @@ describe('HostWindow', () => {
 
   it('shows wear, hours and temperature of the nvme', () => {
     renderWithProviders(<HostWindow metrics={METRICS} smart={SMART} />);
-    expect(row()).toHaveTextContent('знос 3% · 4 120 год · 34°C');
+    expect(row()).toHaveTextContent('wear 3% · 4 120 h · 34°C');
   });
 
   it('colours the dot by health and greys it when stale', () => {
@@ -170,13 +170,13 @@ describe('HostWindow', () => {
     unmount();
     renderWithProviders(<HostWindow metrics={METRICS} smart={{ ...SMART, stale: true }} />);
     expect(dot().style.background).toBe('var(--mut)');
-    expect(row()).toHaveTextContent('звіт застарів, перевір: systemctl status strlts-smart.timer');
+    expect(row()).toHaveTextContent('report is stale, check: systemctl status strlts-smart.timer');
   });
 
   it('says SMART is not configured and how to set it up', () => {
     renderWithProviders(<HostWindow metrics={METRICS} smart={{ configured: false }} />);
     expect(row()).toHaveTextContent(
-      'SMART не налаштовано: sudo bash ~/server-dashboard/deploy/smart/install.sh',
+      'SMART is not set up: sudo bash ~/server-dashboard/deploy/smart/install.sh',
     );
   });
 
@@ -184,10 +184,10 @@ describe('HostWindow', () => {
     renderWithProviders(
       <HostWindow
         metrics={METRICS}
-        smart={{ configured: true, readable: false, error: 'звіт не читається' }}
+        smart={{ configured: true, readable: false, error: 'report is unreadable' }}
       />,
     );
-    expect(row()).toHaveTextContent('звіт не читається');
+    expect(row()).toHaveTextContent('report is unreadable');
     expect(screen.getByText('12%')).toBeInTheDocument();
   });
 
@@ -205,22 +205,19 @@ describe('HostWindow', () => {
 });
 
 describe('McWidget', () => {
-  it('offers only «Запустити» when stopped', () => {
+  it('offers only "Start" when stopped', () => {
     renderWithProviders(<McWidget mc={MC_STOPPED} />);
-    expect(screen.getByText('зупинений')).toBeInTheDocument();
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Запустити']);
+    expect(screen.getByText('stopped')).toBeInTheDocument();
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Start']);
   });
 
-  it('offers «Перезапустити» and «Зупинити» when running', () => {
+  it('offers "Restart" and "Stop" when running', () => {
     renderWithProviders(<McWidget mc={MC_RUNNING} />);
-    expect(screen.getByText('працює 3 год')).toBeInTheDocument();
+    expect(screen.getByText('running 3 h')).toBeInTheDocument();
     expect(screen.getByText('TPS 20.0')).toBeInTheDocument();
-    expect(screen.getByText('2 з 20')).toBeInTheDocument();
+    expect(screen.getByText('2 of 20')).toBeInTheDocument();
     expect(screen.getByLabelText('Steve_01')).toHaveTextContent('S');
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
-      'Перезапустити',
-      'Зупинити',
-    ]);
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Restart', 'Stop']);
   });
 
   it('asks before stopping and then posts /api/minecraft/stop', async () => {
@@ -228,10 +225,10 @@ describe('McWidget', () => {
     vi.stubGlobal('fetch', fetchMock);
     renderWithProviders(<McWidget mc={MC_RUNNING} />);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Зупинити' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Stop' }));
     expect(fetchMock).not.toHaveBeenCalled();
     const dialog = await screen.findByRole('dialog');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Зупинити' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Stop' }));
 
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(
@@ -257,10 +254,13 @@ describe('TopContainers', () => {
 
   it('lists the six largest by memory, without protected containers', () => {
     renderWithProviders(<TopContainers containers={LIST} error={null} />);
-    const names = screen.getAllByRole('row').map((r) => r.firstElementChild?.textContent);
+    const names = screen
+      .getAllByRole('row')
+      .slice(1)
+      .map((r) => r.firstElementChild?.textContent);
     expect(names).toEqual(['b', 'f', 'd', 'e', 'g', 'a']);
     expect(screen.queryByText('dashboard')).not.toBeInTheDocument();
-    expect(screen.getByRole('link', { name: 'усі контейнери' })).toHaveAttribute(
+    expect(screen.getByRole('link', { name: 'all containers' })).toHaveAttribute(
       'href',
       '/containers',
     );
@@ -276,8 +276,28 @@ describe('TopContainers by cpu', () => {
       container('idle', 5),
     ];
     renderWithProviders(<TopContainers containers={list} error={null} />);
-    const names = screen.getAllByRole('row').map((r) => r.firstElementChild?.textContent);
+    const names = screen
+      .getAllByRole('row')
+      .slice(1)
+      .map((r) => r.firstElementChild?.textContent);
     expect(names).toEqual(['cpu-high', 'mem-big', 'tie-big', 'idle']);
+  });
+
+  it('labels the columns', () => {
+    renderWithProviders(<TopContainers containers={[container('web', 10)]} error={null} />);
+    const heads = screen.getAllByRole('columnheader');
+    expect(heads.map((h) => h.textContent)).toEqual(['container', 'cpu', 'ram']);
+    for (const h of heads) expect(h).toHaveAttribute('scope', 'col');
+  });
+
+  it('keeps the name column wide, truncated, with the full name in a tooltip', () => {
+    const long = 'a-very-long-container-name-that-does-not-fit-1';
+    renderWithProviders(
+      <TopContainers containers={[container(long, 10, { cpuPercent: 12.3 })]} error={null} />,
+    );
+    const cell = screen.getByText(long).closest('td')!;
+    expect(cell).toHaveClass('w-full', 'truncate');
+    expect(cell).toHaveAttribute('title', long);
   });
 });
 
@@ -296,7 +316,7 @@ describe('OverviewPage', () => {
       if (url === '/api/system') return jsonResponse(200, INFO);
       if (url === '/api/metrics/history') return jsonResponse(200, []);
       if (url === '/api/disk/smart') return jsonResponse(200, SMART);
-      return jsonResponse(404, { error: 'not_found', message: 'Немає такого' });
+      return jsonResponse(404, { error: 'not_found', message: 'Not found' });
     });
     vi.stubGlobal('fetch', fetchMock);
     return fetchMock;
@@ -313,29 +333,29 @@ describe('OverviewPage', () => {
     mockApi();
     renderOverview();
     expect(await screen.findByText('maksym@strlts-server')).toBeInTheDocument();
-    expect(rowValue('docker')).toHaveTextContent('29.10.1 · 2 контейнери');
-    expect(await screen.findByText('знос 3% · 4 120 год · 34°C')).toBeInTheDocument();
-    expect(screen.getByText('знос 3% · 34°C')).toBeInTheDocument();
+    expect(rowValue('docker')).toHaveTextContent('29.10.1 · 2 containers');
+    expect(await screen.findByText('wear 3% · 4 120 h · 34°C')).toBeInTheDocument();
+    expect(screen.getByText('wear 3% · 34°C')).toBeInTheDocument();
     expect(screen.getByText('↑ 1.2 MB/s')).toBeInTheDocument();
     expect(screen.getByText('↓ 3.8 MB/s')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Запустити' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument();
     // HistoryCharts is a lazy chunk (recharts); its first import is slow under a parallel run.
     expect(
-      await screen.findByText("Історія з'явиться за кілька хвилин", {}, { timeout: 5000 }),
+      await screen.findByText('History will appear in a few minutes', {}, { timeout: 5000 }),
     ).toBeInTheDocument();
   });
 
   it('starts Minecraft and shows the server error when it fails', async () => {
     const fetchMock = mockApi((url) =>
       url === '/api/minecraft/start'
-        ? jsonResponse(409, { error: 'port_busy', message: 'Порт 25588 зайнятий' })
+        ? jsonResponse(409, { error: 'port_busy', message: 'Port 25588 is in use' })
         : undefined,
     );
     renderOverview();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Запустити' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
 
-    expect(await screen.findByText('Порт 25588 зайнятий')).toBeInTheDocument();
+    expect(await screen.findByText('Port 25588 is in use')).toBeInTheDocument();
     expect(
       fetchMock.mock.calls.filter(
         ([u, init]) => String(u) === '/api/minecraft/start' && init?.method === 'POST',
@@ -345,7 +365,7 @@ describe('OverviewPage', () => {
 
   it('says Docker is unreachable in the containers window', async () => {
     const message =
-      "Немає зв'язку з Docker (socket-proxy). Перевір: docker compose -f deploy/compose.yml ps";
+      'Cannot reach Docker (socket-proxy). Check: docker compose -f deploy/compose.yml ps';
     mockApi();
     renderOverview([{ type: 'error', message, channel: 'containers' }]);
     expect(await screen.findByRole('alert')).toHaveTextContent(message);

@@ -22,7 +22,7 @@ export function HistoryPage() {
 
   return (
     <div className="flex flex-col gap-4 px-4 py-4 lg:grid lg:grid-cols-12 lg:items-start lg:gap-[22px] lg:px-6 lg:py-6">
-      <h1 className="sr-only">Історія</h1>
+      <h1 className="sr-only">History</h1>
       {/* Below lg the wrappers vanish (contents) and `order` keeps hours right after activity. */}
       <div
         data-column="main"

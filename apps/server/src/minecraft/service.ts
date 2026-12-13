@@ -17,7 +17,7 @@ import type { Rcon } from './rcon.js';
 export class McNotCreatedError extends Error {
   constructor() {
     super(
-      'Контейнер Minecraft не створено. На сервері: cd ~/server-dashboard/deploy/minecraft && docker compose up -d',
+      'The Minecraft container has not been created. On the server: cd ~/server-dashboard/deploy/minecraft && docker compose up -d',
     );
     this.name = 'McNotCreatedError';
   }
@@ -25,14 +25,14 @@ export class McNotCreatedError extends Error {
 
 export class McPortBusyError extends Error {
   constructor() {
-    super('Порт 25588 уже зайнятий: мабуть, запущено ./run.sh. Зупини його і спробуй знову');
+    super('Port 25588 is already in use: ./run.sh is probably running. Stop it and try again');
     this.name = 'McPortBusyError';
   }
 }
 
 export class McNotReadyError extends Error {
   constructor() {
-    super('Сервер ще запускається');
+    super('The server is still starting');
     this.name = 'McNotReadyError';
   }
 }
@@ -212,7 +212,7 @@ export class McService extends EventEmitter {
       void this.refresh();
       throw new McNotReadyError();
     }
-    this.emit('echo', [`[Панель] ${cmd}`, ...output.split(/\r?\n/).filter((l) => l.length > 0)]);
+    this.emit('echo', [`[Panel] ${cmd}`, ...output.split(/\r?\n/).filter((l) => l.length > 0)]);
     return output;
   }
 

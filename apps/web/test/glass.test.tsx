@@ -41,8 +41,8 @@ describe('glass primitives', () => {
   });
 
   it('Window with a title is a region named by it', () => {
-    render(<Window title="консоль">x</Window>);
-    expect(screen.getByRole('region', { name: 'консоль' })).toHaveClass('glass-window');
+    render(<Window title="console">x</Window>);
+    expect(screen.getByRole('region', { name: 'console' })).toHaveClass('glass-window');
   });
 
   it('Window without index sets no delay', () => {

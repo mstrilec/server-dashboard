@@ -14,11 +14,11 @@ import { WorldBadge } from './shell/WorldBadge';
 import type { ShellTab } from './shell/types';
 
 export const TABS: readonly ShellTab[] = [
-  { n: 1, to: '/', label: 'Огляд', icon: LayoutDashboard },
+  { n: 1, to: '/', label: 'Overview', icon: LayoutDashboard },
   { n: 2, to: '/minecraft', label: 'Minecraft', icon: Gamepad2 },
-  { n: 3, to: '/containers', label: 'Контейнери', icon: Boxes },
-  { n: 4, to: '/logs', label: 'Журнали', icon: ScrollText },
-  { n: 5, to: '/history', label: 'Історія', icon: History },
+  { n: 3, to: '/containers', label: 'Containers', icon: Boxes },
+  { n: 4, to: '/logs', label: 'Logs', icon: ScrollText },
+  { n: 5, to: '/history', label: 'History', icon: History },
 ];
 
 /** The server's mood as a small character in the phone top bar. */

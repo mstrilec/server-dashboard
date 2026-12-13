@@ -17,7 +17,7 @@ export function SideNav({
   const { logout, pending } = useLogout();
   return (
     <nav
-      aria-label="Меню"
+      aria-label="Menu"
       className="glass-bar fixed top-14 bottom-0 left-0 z-20 flex w-[200px] flex-col gap-1 border-r border-line p-3"
     >
       {tabs.map((tab) => (
@@ -40,7 +40,7 @@ export function SideNav({
         className={cn(ITEM, 'text-sub hover:bg-line/40 hover:text-tx')}
       >
         <Palette aria-hidden className="size-4" />
-        Теми
+        Themes
       </button>
       <button
         type="button"
@@ -49,7 +49,7 @@ export function SideNav({
         className={cn(ITEM, 'text-sub hover:bg-line/40 hover:text-tx disabled:opacity-45')}
       >
         <LogOut aria-hidden className="size-4" />
-        Вийти
+        Log out
       </button>
     </nav>
   );

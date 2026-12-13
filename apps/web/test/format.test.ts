@@ -18,11 +18,11 @@ describe('formatBytes', () => {
 
 describe('formatUptime', () => {
   it('shows the two largest units', () => {
-    expect(formatUptime(3600 + 25 * 60)).toBe('1 год 25 хв');
-    expect(formatUptime(3 * 86400 + 4 * 3600 + 59)).toBe('3 дн 4 год');
-    expect(formatUptime(2 * 3600)).toBe('2 год');
-    expect(formatUptime(5 * 60 + 10)).toBe('5 хв');
-    expect(formatUptime(30)).toBe('менше хвилини');
+    expect(formatUptime(3600 + 25 * 60)).toBe('1 h 25 min');
+    expect(formatUptime(3 * 86400 + 4 * 3600 + 59)).toBe('3 d 4 h');
+    expect(formatUptime(2 * 3600)).toBe('2 h');
+    expect(formatUptime(5 * 60 + 10)).toBe('5 min');
+    expect(formatUptime(30)).toBe('under a minute');
   });
 });
 

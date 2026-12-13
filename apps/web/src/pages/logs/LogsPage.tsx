@@ -30,14 +30,14 @@ function ContainerSelect({
   const known = containers.some((c) => c.id === value);
   return (
     <select
-      aria-label="Контейнер"
+      aria-label="Container"
       className={SELECT}
       value={known ? value : ''}
       onChange={(e) => onChange(e.target.value)}
     >
       {!known && (
         <option value="" disabled>
-          Обери контейнер
+          Choose a container
         </option>
       )}
       {groupContainers(containers).map((g) => (
@@ -73,7 +73,7 @@ export function LogsPage() {
   const containers = useChannel<ContainerSummary[]>('containers');
   const listError = useChannelError('containers');
   const [query, setQuery] = useState('');
-  // The lines at the moment of «Пауза», for this container only.
+  // The lines at the moment of «Pause», for this container only.
   const [pause, setPause] = useState<{ id: string; lines: string[] } | null>(null);
 
   // Subscribe only to a container the list knows: a stale link would just get an error back.
@@ -100,13 +100,13 @@ export function LogsPage() {
 
   let body;
   if (listError) body = <Notice alert>{listError}</Notice>;
-  else if (notFound) body = <Notice alert>Контейнер не знайдено</Notice>;
-  else if (!activeId) body = <Notice>Обери контейнер, щоб побачити його журнал.</Notice>;
+  else if (notFound) body = <Notice alert>Container not found</Notice>;
+  else if (!activeId) body = <Notice>Choose a container to see its log.</Notice>;
   else if (streamError) body = <Notice alert>{streamError}</Notice>;
   else {
     body = (
       <Console
-        label="Журнал"
+        label="Log"
         lines={shown}
         follow={!paused}
         highlight={query}
@@ -118,8 +118,8 @@ export function LogsPage() {
   return (
     // From 768 px the window fills the height between the top bar and the dock.
     <div className="flex flex-col px-4 py-4 md:h-[calc(100dvh-144px)] lg:px-6 lg:py-6">
-      <h1 className="sr-only">Журнали</h1>
-      <Window title="~/журнали" index={1} className="flex min-h-0 min-w-0 flex-col md:flex-1">
+      <h1 className="sr-only">Logs</h1>
+      <Window title="~/logs" index={1} className="flex min-h-0 min-w-0 flex-col md:flex-1">
         <div className="flex min-h-0 flex-1 flex-col gap-3">
           <div className="flex flex-col gap-3 md:flex-row md:items-center md:justify-end md:gap-3.5">
             {containers && (
@@ -130,8 +130,8 @@ export function LogsPage() {
               />
             )}
             <Input
-              aria-label="Пошук у журналі"
-              placeholder="Пошук у журналі"
+              aria-label="Search the log"
+              placeholder="Search the log"
               autoComplete="off"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
@@ -141,13 +141,13 @@ export function LogsPage() {
               disabled={!activeId}
               onClick={() => setPause(paused ? null : { id: activeId!, lines })}
             >
-              {paused ? 'Продовжити' : 'Пауза'}
+              {paused ? 'Resume' : 'Pause'}
             </Button>
           </div>
           {(query || paused) && (
             <p aria-live="polite" className="flex gap-x-4 text-xs text-sub tabular-nums">
-              {query && <span>Збігів: {shown.length}</span>}
-              {paused && <span>Нові рядки: {missed}</span>}
+              {query && <span>Matches: {shown.length}</span>}
+              {paused && <span>New lines: {missed}</span>}
             </p>
           )}
           {body}

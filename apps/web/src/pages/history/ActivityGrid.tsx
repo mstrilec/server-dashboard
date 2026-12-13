@@ -15,7 +15,7 @@ const LEVEL_BG = [
   'var(--ac)',
 ] as const;
 
-const WEEKDAYS = ['пн', '', 'ср', '', 'пт', '', ''] as const;
+const WEEKDAYS = ['Mon', '', 'Wed', '', 'Fri', '', ''] as const;
 
 /** Days × weeks of play time; a day filters the chat and the event feed, a second click clears. */
 export function ActivityGrid({
@@ -42,9 +42,9 @@ export function ActivityGrid({
   }, [weeks.length]);
 
   let body;
-  if (activity.isPending) body = <p className="text-[13px] text-mut">завантажую…</p>;
+  if (activity.isPending) body = <p className="text-[13px] text-mut">loading…</p>;
   else if (activity.isError) body = <ErrorNotice>{activity.error.message}</ErrorNotice>;
-  else if (weeks.length === 0) body = <p className="text-[13px] text-mut">даних ще немає</p>;
+  else if (weeks.length === 0) body = <p className="text-[13px] text-mut">no data yet</p>;
   else
     body = (
       <div ref={scroller} className="overflow-x-auto pb-1">
@@ -85,7 +85,7 @@ export function ActivityGrid({
     );
 
   return (
-    <Window title="активність" index={index} className={className}>
+    <Window title="activity" index={index} className={className}>
       {body}
     </Window>
   );

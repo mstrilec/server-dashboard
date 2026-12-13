@@ -120,11 +120,20 @@ describe('loadConfig system fields', () => {
     ).toMatchObject({ timezone: 'UTC', mcLogTz: 'Europe/Kyiv', smartPath: '/x.json' });
   });
 
+  it('defaults PACKS_DIR to /packs and reads an empty MC_PACK as null', () => {
+    expect(loadConfig(valid)).toMatchObject({ packsDir: '/packs', mcPack: null });
+    expect(loadConfig({ ...valid, MC_PACK: '' })).toMatchObject({ mcPack: null });
+    expect(loadConfig({ ...valid, PACKS_DIR: '/p', MC_PACK: 'pack-alpha' })).toMatchObject({
+      packsDir: '/p',
+      mcPack: 'pack-alpha',
+    });
+  });
+
   it('rejects an unknown time zone in TIMEZONE or MC_LOG_TZ with a clear message', () => {
     expect(() => loadConfig({ ...valid, TIMEZONE: 'Europe/Kiev2' })).toThrow(
-      /TIMEZONE: невідомий часовий пояс «Europe\/Kiev2»/,
+      /TIMEZONE: unknown time zone "Europe\/Kiev2"/,
     );
-    expect(() => loadConfig({ ...valid, MC_LOG_TZ: 'UTC+2' })).toThrow(/MC_LOG_TZ: невідомий/);
+    expect(() => loadConfig({ ...valid, MC_LOG_TZ: 'UTC+2' })).toThrow(/MC_LOG_TZ: unknown/);
     expect(() => loadConfig({ ...valid, MC_LOG_TZ: 'UTC+2' })).not.toThrow(/TIMEZONE/);
   });
 });

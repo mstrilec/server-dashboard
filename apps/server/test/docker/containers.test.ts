@@ -11,7 +11,7 @@ import { McService } from '../../src/minecraft/service.js';
 import { buildLoggedInApp, buildTestApp, TEST_ORIGIN } from '../helpers.js';
 
 const DOCKER_MESSAGE =
-  "Немає зв'язку з Docker (socket-proxy). Перевір: docker compose -f deploy/compose.yml ps";
+  'Cannot reach Docker (socket-proxy). Check: docker compose -f deploy/compose.yml ps';
 const refused = () =>
   Object.assign(new Error('connect ECONNREFUSED 127.0.0.1:2375'), { code: 'ECONNREFUSED' });
 
@@ -272,7 +272,7 @@ describe('container routes', () => {
     expect(res.statusCode).toBe(403);
     expect(res.json()).toEqual({
       error: 'protected',
-      message: 'Цей контейнер можна лише перезапустити',
+      message: 'This container can only be restarted',
     });
   });
 
@@ -286,14 +286,14 @@ describe('container routes', () => {
     expect(prefix.statusCode).toBe(404);
     const missing = await app.inject({ method: 'POST', url: '/api/containers/nope/stop', headers });
     expect(missing.statusCode).toBe(404);
-    expect(missing.json()).toEqual({ error: 'not_found', message: 'Контейнер не знайдено' });
+    expect(missing.json()).toEqual({ error: 'not_found', message: 'Container not found' });
     const bad = await app.inject({
       method: 'POST',
       url: `/api/containers/${MC_ID}/explode`,
       headers,
     });
     expect(bad.statusCode).toBe(400);
-    expect(bad.json()).toEqual({ error: 'bad_action', message: 'Невідома дія' });
+    expect(bad.json()).toEqual({ error: 'bad_action', message: 'Unknown action' });
   });
 
   it('answers 503 docker_unavailable when the socket-proxy is unreachable', async () => {
@@ -334,7 +334,7 @@ describe('container routes', () => {
     expect(res.statusCode).toBe(409);
     expect(res.json()).toEqual({
       error: 'mc_port_busy',
-      message: 'Порт 25588 уже зайнятий: мабуть, запущено ./run.sh. Зупини його і спробуй знову',
+      message: 'Port 25588 is already in use: ./run.sh is probably running. Stop it and try again',
     });
     expect(calls).toEqual([]);
     busy.value = false;

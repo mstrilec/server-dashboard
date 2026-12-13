@@ -712,7 +712,7 @@ describe('schedule routes', () => {
       payload: { enabled: true, time: '25:00' },
     });
     expect(res.statusCode).toBe(400);
-    expect(res.json()).toEqual({ error: 'bad_request', message: 'Час має бути у форматі ГГ:ХХ' });
+    expect(res.json()).toEqual({ error: 'bad_request', message: 'Time must be in HH:MM format' });
     expect(s.setSchedule).not.toHaveBeenCalled();
   });
 

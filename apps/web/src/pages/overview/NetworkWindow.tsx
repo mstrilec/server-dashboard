@@ -20,13 +20,13 @@ export function NetworkWindow({
   return (
     <Window index={index} className={className}>
       <div className="mb-2 flex items-baseline justify-between gap-3">
-        <span className="font-bold">мережа</span>
+        <span className="font-bold">network</span>
         <span className="flex gap-3 text-[12px] text-mut tabular-nums">
           <span>↑ {net ? formatRate(net.txBytesPerSec) : '—'}</span>
           <span>↓ {net ? formatRate(net.rxBytesPerSec) : '—'}</span>
         </span>
       </div>
-      <Sparkline values={total} height={60} label="мережа за останню хвилину" />
+      <Sparkline values={total} height={60} label="network, last minute" />
     </Window>
   );
 }

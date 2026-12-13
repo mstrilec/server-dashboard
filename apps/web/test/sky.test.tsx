@@ -17,22 +17,22 @@ afterEach(() => vi.useRealTimers());
 
 describe('worldLabel', () => {
   it('describes phase, weather and day', () => {
-    expect(worldLabel(world())).toBe('☀ день · ясно · день 12');
+    expect(worldLabel(world())).toBe('☀ day · clear · day 12');
     expect(worldLabel(world({ phase: 'night', weather: 'rain', day: 1462 }))).toBe(
-      '☾ ніч · дощ · день 1462',
+      '☾ night · rain · day 1462',
     );
     expect(worldLabel(world({ phase: 'sunset', weather: 'thunder' }))).toBe(
-      '◐ захід · гроза · день 12',
+      '◐ sunset · thunder · day 12',
     );
-    expect(worldLabel(world({ phase: 'sunrise' }))).toBe('◑ світанок · ясно · день 12');
+    expect(worldLabel(world({ phase: 'sunrise' }))).toBe('◑ sunrise · clear · day 12');
   });
 
   it('omits the day when unknown', () => {
-    expect(worldLabel(world({ day: null }))).toBe('☀ день · ясно');
+    expect(worldLabel(world({ day: null }))).toBe('☀ day · clear');
   });
 
   it('handles an unavailable world and no data', () => {
-    expect(worldLabel(world({ available: false }))).toBe('mc вимкнено');
+    expect(worldLabel(world({ available: false }))).toBe('mc off');
     expect(worldLabel(undefined)).toBe('');
   });
 });
@@ -82,7 +82,7 @@ describe('Sky', () => {
 
   it('says the server is off', () => {
     const { container } = render(<Sky world={world({ available: false })} />);
-    expect(screen.getByText('сервер вимкнено')).toBeInTheDocument();
+    expect(screen.getByText('server is off')).toBeInTheDocument();
     expect(container.querySelector('[data-body]')).toBeNull();
   });
 

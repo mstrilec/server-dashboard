@@ -71,8 +71,8 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
 
   return (
     <>
-      <DialogTitle className="sr-only">Теми</DialogTitle>
-      <DialogDescription className="sr-only">Вибір теми оформлення</DialogDescription>
+      <DialogTitle className="sr-only">Themes</DialogTitle>
+      <DialogDescription className="sr-only">Choose a colour theme</DialogDescription>
       <input
         autoFocus
         value={query}
@@ -81,8 +81,8 @@ function PaletteBody({ onClose }: { onClose: () => void }) {
           setActive(0);
         }}
         onKeyDown={onKeyDown}
-        placeholder="тема…"
-        aria-label="тема"
+        placeholder="theme…"
+        aria-label="theme"
         role="combobox"
         aria-expanded
         aria-controls="theme-palette-list"

@@ -25,7 +25,7 @@ const MAX_VISIBLE = 3;
 const ToastContext = createContext<ShowToast | null>(null);
 
 /**
- * Short confirmations («Перезапущено») and action errors: bottom centre, above the dock.
+ * Short confirmations («Restarted») and action errors: bottom centre, above the dock.
  */
 export function ToastProvider({ children }: { children: ReactNode }) {
   const [items, setItems] = useState<ToastItem[]>([]);
@@ -52,7 +52,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <ol
         aria-live="polite"
-        aria-label="Сповіщення"
+        aria-label="Notifications"
         className="pointer-events-none fixed bottom-[calc(96px+env(safe-area-inset-bottom))] left-1/2 z-50 flex w-max max-w-[calc(100vw-32px)] -translate-x-1/2 flex-col items-center gap-2"
       >
         {items.map((t) => (

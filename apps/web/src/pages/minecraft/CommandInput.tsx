@@ -7,7 +7,7 @@ const HISTORY = 50;
 
 /**
  * Raw console command. The echo and the reply arrive in the console through
- * the log stream («[Панель] …»), so the response body is not shown again here.
+ * the log stream ("[Panel] …"), so the response body is not shown again here.
  */
 export function CommandInput({ disabled }: { disabled: boolean }) {
   const [value, setValue] = useState('');
@@ -71,7 +71,7 @@ export function CommandInput({ disabled }: { disabled: boolean }) {
         <span aria-hidden className="text-ac select-none">
           ›
         </span>
-        <span className="sr-only">Команда</span>
+        <span className="sr-only">Command</span>
         <input
           value={value}
           onChange={(e) => {
@@ -83,7 +83,7 @@ export function CommandInput({ disabled }: { disabled: boolean }) {
           disabled={disabled}
           readOnly={sending}
           maxLength={256}
-          placeholder="введи команду без /"
+          placeholder="type a command without /"
           autoComplete="off"
           autoCapitalize="off"
           autoCorrect="off"

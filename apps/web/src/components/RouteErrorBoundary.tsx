@@ -61,11 +61,11 @@ export class RouteErrorBoundary extends Component<Props, { failed: boolean }> {
     if (!this.state.failed) return this.props.children;
     return (
       <div className="flex flex-col items-start gap-3 px-4 py-6 md:px-[26px]">
-        <p>Не вдалося завантажити сторінку</p>
+        <p>Could not load the page</p>
         <p className="text-[13px] text-sub">
-          Мабуть, панель щойно оновилась. Онови сторінку, щоб отримати нову версію.
+          The panel has probably just been updated. Reload the page to get the new version.
         </p>
-        <Button onClick={this.reload}>Оновити сторінку</Button>
+        <Button onClick={this.reload}>Reload page</Button>
       </div>
     );
   }

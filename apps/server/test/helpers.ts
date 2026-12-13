@@ -31,6 +31,8 @@ export async function makeTestConfig(overrides: Partial<Config> = {}): Promise<C
     timezone: 'Europe/Kyiv',
     mcLogTz: 'UTC',
     smartPath: '/smart/nvme0.json',
+    packsDir: '/packs',
+    mcPack: null,
     ...overrides,
   };
 }

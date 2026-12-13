@@ -5,7 +5,7 @@ import type { ShellTab } from './types';
 export function Dock({ tabs }: { tabs: readonly ShellTab[] }) {
   return (
     <nav
-      aria-label="Док"
+      aria-label="Dock"
       className="glass-bar fixed inset-x-0 bottom-0 z-30 grid grid-cols-5 border-t border-line pb-[env(safe-area-inset-bottom)] lg:inset-x-auto lg:bottom-4 lg:left-1/2 lg:-translate-x-1/2 lg:rounded-2xl lg:border lg:px-2 lg:pb-0"
     >
       {tabs.map((tab) => (

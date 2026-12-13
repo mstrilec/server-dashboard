@@ -1,6 +1,6 @@
 import type { MetricsSnapshot, SmartReport, SystemInfo } from '@sd/shared';
 import { Window } from '../../components/glass/Window';
-import { formatUptime, plural } from '../../lib/format';
+import { formatUptime } from '../../lib/format';
 
 const GIB = 1024 ** 3;
 const NONE = '—';
@@ -22,13 +22,13 @@ const SWATCHES = ['s0', 'bad', 'ok', 'warn', 'info', 'ac', 'c2', 'tx'] as const;
 function dockerLine(version: string | null | undefined, count: number | null): string {
   const v = version ?? NONE;
   if (count === null) return v;
-  return `${v} · ${count} ${plural(count, 'контейнер', 'контейнери', 'контейнерів')}`;
+  return `${v} · ${count} ${count === 1 ? 'container' : 'containers'}`;
 }
 
 /** Wear and temperature of a fresh report; everything else is «—» (details live in the host window). */
 function nvmeLine(smart: SmartReport | undefined): string {
   if (!smart?.configured || !smart.readable || smart.stale) return NONE;
-  const parts = [`знос ${smart.wearPercent}%`];
+  const parts = [`wear ${smart.wearPercent}%`];
   if (smart.temperatureC !== null) parts.push(`${smart.temperatureC}°C`);
   return parts.join(' · ');
 }

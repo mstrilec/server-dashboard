@@ -23,6 +23,10 @@ export interface Config {
   mcLogTz: string;
   /** SMART report JSON for the NVMe drive. */
   smartPath: string;
+  /** Folder whose subfolders are Minecraft packs (read-only). */
+  packsDir: string;
+  /** Folder name of the pack that is running now; null when unset. */
+  mcPack: string | null;
 }
 
 const port = z.coerce.number().int().min(1).max(65535);
@@ -41,7 +45,7 @@ const timeZone = (fallback: string) =>
   nonEmpty
     .refine(isTimeZone, {
       error: (issue) =>
-        `невідомий часовий пояс «${String(issue.input)}» (потрібна IANA-назва, напр. Europe/Kyiv або UTC)`,
+        `unknown time zone "${String(issue.input)}" (an IANA name is required, e.g. Europe/Kyiv or UTC)`,
     })
     .default(fallback);
 
@@ -51,9 +55,9 @@ const EnvSchema = z.object({
     .string()
     .regex(
       /^\$argon2(id|i|d)\$/,
-      'має бути argon2-хеш (почати з $argon2id$; перевір екранування $ в .env/compose)',
+      'must be an argon2 hash (starting with $argon2id$; check the escaping of $ in .env/compose)',
     ),
-  SESSION_SECRET: z.string().regex(/^[0-9a-fA-F]{64}$/, 'має бути 64 hex-символи'),
+  SESSION_SECRET: z.string().regex(/^[0-9a-fA-F]{64}$/, 'must be 64 hex characters'),
   DASHBOARD_ORIGINS: nonEmpty,
   DOCKER_URL: nonEmpty.default('http://127.0.0.1:2375'),
   RCON_HOST: nonEmpty.default('127.0.0.1'),
@@ -67,6 +71,8 @@ const EnvSchema = z.object({
   TIMEZONE: timeZone('Europe/Kyiv'),
   MC_LOG_TZ: timeZone('UTC'),
   SMART_PATH: nonEmpty.default('/smart/nvme0.json'),
+  PACKS_DIR: nonEmpty.default('/packs'),
+  MC_PACK: z.string().optional(),
 });
 
 /** Throws one Error naming every missing or invalid variable. */
@@ -78,14 +84,14 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   const parsed = EnvSchema.safeParse(cleaned);
   if (!parsed.success) {
     const lines = parsed.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`);
-    throw new Error(`Невалідна конфігурація:\n${lines.join('\n')}`);
+    throw new Error(`Invalid configuration:\n${lines.join('\n')}`);
   }
   const e = parsed.data;
   const origins = e.DASHBOARD_ORIGINS.split(',')
     .map((o) => o.trim())
     .filter(Boolean);
   if (origins.length === 0) {
-    throw new Error('Невалідна конфігурація:\n  DASHBOARD_ORIGINS: потрібен хоча б один origin');
+    throw new Error('Invalid configuration:\n  DASHBOARD_ORIGINS: at least one origin is required');
   }
   return {
     port: e.PORT,
@@ -103,5 +109,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     timezone: e.TIMEZONE,
     mcLogTz: e.MC_LOG_TZ,
     smartPath: e.SMART_PATH,
+    packsDir: e.PACKS_DIR,
+    mcPack: e.MC_PACK?.trim() || null,
   };
 }

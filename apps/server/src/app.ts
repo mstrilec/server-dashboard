@@ -16,12 +16,14 @@ import type { McService } from './minecraft/service.js';
 import type { WorldService } from './minecraft/world.js';
 import type { MetricsHistory } from './metrics/history.js';
 import type { MetricsSampler } from './metrics/sampler.js';
+import type { PacksService } from './packs/service.js';
 import { registerAuthRoutes } from './routes/auth.js';
 import { registerContainerRoutes } from './routes/containers.js';
 import { registerDiskRoutes } from './routes/disk.js';
 import { registerHistoryRoutes } from './routes/history.js';
 import { registerMinecraftRoutes } from './routes/minecraft.js';
 import { registerMetricsRoutes } from './routes/metrics.js';
+import { registerPacksRoutes } from './routes/packs.js';
 import { registerScheduleRoutes } from './routes/schedule.js';
 import { registerSystemRoutes } from './routes/system.js';
 import type { SystemInfo } from '@sd/shared';
@@ -43,6 +45,7 @@ export interface AppDeps {
   smart?: SmartService;
   history?: HistoryStore;
   schedule?: RestartScheduler;
+  packs?: PacksService;
 }
 
 async function registerWeb(app: FastifyInstance, webDist: string): Promise<void> {
@@ -52,7 +55,7 @@ async function registerWeb(app: FastifyInstance, webDist: string): Promise<void>
     if (isPage && (await stat(join(webDist, 'index.html')).catch(() => null))) {
       return reply.sendFile('index.html');
     }
-    return reply.code(404).send({ error: 'not_found', message: 'Не знайдено' });
+    return reply.code(404).send({ error: 'not_found', message: 'Not found' });
   });
 }
 
@@ -72,7 +75,7 @@ function registerErrorHandler(app: FastifyInstance): void {
         return reply.code(err.statusCode).send({ error: 'bad_request', message: err.message });
       }
       request.log.error(err);
-      return reply.code(500).send({ error: 'internal', message: 'Внутрішня помилка' });
+      return reply.code(500).send({ error: 'internal', message: 'Internal error' });
     },
   );
 }
@@ -98,6 +101,7 @@ export async function buildApp(deps: AppDeps): Promise<FastifyInstance> {
   if (deps.smart) await registerDiskRoutes(app, deps.smart);
   if (deps.history) await registerHistoryRoutes(app, deps.history);
   if (deps.schedule) await registerScheduleRoutes(app, deps.schedule);
+  if (deps.packs) await registerPacksRoutes(app, deps.packs);
   if (deps.metrics && deps.containers && deps.docker) {
     await new Hub({
       containers: deps.containers,

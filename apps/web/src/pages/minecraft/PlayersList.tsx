@@ -16,7 +16,7 @@ function where(p: Player): string {
     ? [p.pos.x, p.pos.y, p.pos.z].map((v) => String(Math.floor(v))).join(' / ')
     : null;
   if (dim && pos) return `${dim}, ${pos}`;
-  return dim ?? pos ?? 'Де саме, поки невідомо';
+  return dim ?? pos ?? 'Location not known yet';
 }
 
 const playerPath = (nick: string, action: 'op' | 'deop' | 'kick') =>
@@ -43,7 +43,7 @@ function PlayerActions({
       await api<CommandResult>(playerPath(player.name, player.op ? 'deop' : 'op'), {
         method: 'POST',
       });
-      toast(player.op ? `${player.name} більше не op` : `${player.name} тепер op`);
+      toast(player.op ? `${player.name} is no longer op` : `${player.name} is now op`);
     } catch (err) {
       toast(message(err), 'bad');
     } finally {
@@ -57,34 +57,34 @@ function PlayerActions({
       method: 'POST',
       body: r ? { reason: r } : {},
     });
-    toast(`${player.name} кікнуто`);
+    toast(`${player.name} kicked`);
   };
 
   return (
     <div className="col-span-full flex flex-wrap gap-1.5 pt-1">
       <Button size="sm" disabled={disabled} onClick={onTeleport}>
-        Телепортувати
+        Teleport
       </Button>
       <Button size="sm" disabled={disabled || opPending} onClick={() => void toggleOp()}>
-        {player.op ? 'Забрати op' : 'Видати op'}
+        {player.op ? 'Remove op' : 'Give op'}
       </Button>
       <ConfirmDialog
         trigger={
           <Button size="sm" variant="danger" disabled={disabled}>
-            Кікнути
+            Kick
           </Button>
         }
         onOpenChange={(open) => {
           if (open) setReason('');
         }}
-        title={`Кікнути ${player.name}?`}
-        description="Гравця від'єднає від сервера. Зайти знову можна одразу."
-        confirmLabel="Кікнути"
+        title={`Kick ${player.name}?`}
+        description="The player will be disconnected from the server. They can rejoin right away."
+        confirmLabel="Kick"
         tone="danger"
         onConfirm={kick}
       >
         <label className="flex flex-col gap-1.5 text-[13px]">
-          <span className="text-sub">Причина (необов&apos;язково)</span>
+          <span className="text-sub">Reason (optional)</span>
           <Input
             value={reason}
             maxLength={100}
@@ -119,17 +119,17 @@ export function PlayersList({
 
   return (
     <Window
-      title="гравці"
+      title="players"
       actions={
         <span className="text-[12px] text-mut tabular-nums">
-          {max === null ? online : `${online} з ${max}`}
+          {max === null ? online : `${online} of ${max}`}
         </span>
       }
       index={index}
       className={className}
     >
       {players.length === 0 ? (
-        <p className="px-2 pb-1 text-[13px] text-sub">Нікого немає онлайн</p>
+        <p className="px-2 pb-1 text-[13px] text-sub">Nobody is online</p>
       ) : (
         <ul className="flex flex-col gap-0.5">
           {players.map((p) => {

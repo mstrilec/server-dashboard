@@ -7,14 +7,14 @@ import { containerKey, cpuPercent, netTotals } from './stats.js';
 
 export class ProtectedContainerError extends Error {
   constructor() {
-    super('Цей контейнер можна лише перезапустити');
+    super('This container can only be restarted');
     this.name = 'ProtectedContainerError';
   }
 }
 
 export class ContainerNotFoundError extends Error {
   constructor() {
-    super('Контейнер не знайдено');
+    super('Container not found');
     this.name = 'ContainerNotFoundError';
   }
 }

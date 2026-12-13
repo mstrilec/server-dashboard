@@ -13,10 +13,10 @@ const MAX_Y = 2048;
 const MAX_REASON = 100;
 const MAX_LINE = 256;
 
-const NICK_MSG = 'Нік може містити лише латинські літери, цифри і _ (до 16 символів)';
-const COORD_MSG = 'Координати мають бути числами в межах світу';
-const CMD_MSG = 'Команда має бути одним рядком до 256 символів';
-const SAY_MSG = 'Повідомлення має бути одним рядком до 256 символів';
+const NICK_MSG = 'A nickname may contain only Latin letters, digits and _ (up to 16 characters)';
+const COORD_MSG = 'Coordinates must be numbers within the world';
+const CMD_MSG = 'A command must be a single line of up to 256 characters';
+const SAY_MSG = 'A message must be a single line of up to 256 characters';
 
 export function assertNick(nick: string): string {
   if (typeof nick !== 'string' || !NICK_RE.test(nick)) throw new InvalidInputError(NICK_MSG);

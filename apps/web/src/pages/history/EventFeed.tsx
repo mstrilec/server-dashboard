@@ -59,7 +59,7 @@ function EventRow({
   );
 }
 
-/** Joins, leaves, advancements, lags, starts and nightly restarts; newest first, «ще» for older. */
+/** Joins, leaves, advancements, lags, starts and nightly restarts; newest first, "more" for older. */
 export function EventFeed({
   tz,
   day,
@@ -79,11 +79,11 @@ export function EventFeed({
   const events = feed.data?.pages.flat() ?? [];
 
   let body;
-  if (feed.isPending) body = <p className="text-[13px] text-mut">завантажую…</p>;
+  if (feed.isPending) body = <p className="text-[13px] text-mut">loading…</p>;
   else if (feed.isError) body = <ErrorNotice>{feed.error.message}</ErrorNotice>;
   else if (events.length === 0)
     body = (
-      <p className="text-[13px] text-mut">{day ? 'цього дня подій немає' : 'подій ще немає'}</p>
+      <p className="text-[13px] text-mut">{day ? 'no events on this day' : 'no events yet'}</p>
     );
   else
     body = (
@@ -105,7 +105,7 @@ export function EventFeed({
             disabled={feed.isFetchingNextPage}
             onClick={() => void feed.fetchNextPage()}
           >
-            ще
+            more
           </Button>
         )}
       </div>
@@ -113,7 +113,7 @@ export function EventFeed({
 
   return (
     <Window
-      title="події"
+      title="events"
       actions={day && <DayChip day={day} onClear={onClearDay} />}
       index={index}
       className={className}

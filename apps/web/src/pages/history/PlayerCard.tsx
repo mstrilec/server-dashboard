@@ -10,9 +10,9 @@ import { formatClock, formatDateTime, formatDayShort } from '../../lib/time';
 const SESSIONS = 10;
 
 const BADGE: Record<PlayerDetail['advancements'][number]['type'], string> = {
-  advancement: 'досягнення',
-  goal: 'ціль',
-  challenge: 'виклик',
+  advancement: 'advancement',
+  goal: 'goal',
+  challenge: 'challenge',
 };
 
 function Row({ label, children }: { label: string; children: ReactNode }) {
@@ -29,25 +29,25 @@ function Details({ detail: d, tz }: { detail: PlayerDetail; tz: string }) {
   return (
     <>
       <dl className="flex flex-col gap-1 text-[13px]">
-        <Row label="перший вхід">{formatDateTime(d.firstSeen, tz)}</Row>
-        <Row label="останній вхід">{formatDateTime(d.lastSeen, tz)}</Row>
-        <Row label="загальний час">{formatDuration(d.totalSeconds)}</Row>
+        <Row label="first seen">{formatDateTime(d.firstSeen, tz)}</Row>
+        <Row label="last seen">{formatDateTime(d.lastSeen, tz)}</Row>
+        <Row label="total time">{formatDuration(d.totalSeconds)}</Row>
       </dl>
       <section>
-        <h3 className="mb-1 text-[12px] text-mut">останні сесії</h3>
+        <h3 className="mb-1 text-[12px] text-mut">recent sessions</h3>
         <ul className="flex flex-col gap-0.5 text-[13px] text-sub tabular-nums">
           {d.sessions.slice(0, SESSIONS).map((s) => (
             <li key={s.start}>
               {formatDayShort(dayKey(s.start, tz))} {formatClock(s.start, tz)}–
-              {s.end === null ? 'у грі' : formatClock(s.end, tz)}
+              {s.end === null ? 'in game' : formatClock(s.end, tz)}
             </li>
           ))}
         </ul>
       </section>
       <section>
-        <h3 className="mb-1 text-[12px] text-mut">досягнення</h3>
+        <h3 className="mb-1 text-[12px] text-mut">advancements</h3>
         {advancements.length === 0 ? (
-          <p className="text-[13px] text-mut">досягнень ще немає</p>
+          <p className="text-[13px] text-mut">no advancements yet</p>
         ) : (
           <ul className="flex flex-col gap-1 text-[13px]">
             {advancements.map((a) => (
@@ -85,11 +85,11 @@ export function PlayerCard({
   const detail = usePlayerDetail(nick);
 
   let body;
-  if (detail.isPending) body = <p className="text-[13px] text-mut">завантажую…</p>;
+  if (detail.isPending) body = <p className="text-[13px] text-mut">loading…</p>;
   else if (detail.isError)
     body =
       detail.error instanceof ApiRequestError && detail.error.status === 404 ? (
-        <p className="text-[13px] text-sub">Такого гравця в історії немає</p>
+        <p className="text-[13px] text-sub">No such player in the history</p>
       ) : (
         <ErrorNotice>{detail.error.message}</ErrorNotice>
       );

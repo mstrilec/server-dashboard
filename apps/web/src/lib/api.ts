@@ -1,6 +1,6 @@
 import type { ApiError } from '@sd/shared';
 
-export const OFFLINE_MESSAGE = "Немає зв'язку з сервером";
+export const OFFLINE_MESSAGE = 'Cannot reach the server';
 
 export class ApiRequestError extends Error {
   constructor(

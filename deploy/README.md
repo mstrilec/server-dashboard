@@ -7,7 +7,8 @@
 
 - **dashboard** — сама панель. Мережа хоста, порт `8090`. З хоста бачить лише один файл,
   `/etc/os-release` → `/host/etc/os-release` (назва ОС; `statfs` цього файлу дає диск кореня
-  хоста), теку Minecraft лише для читання (`/mc`), дані (історія метрик) — у томі
+  хоста), теку Minecraft лише для читання (`/mc`), усі збірки лише для читання (`/packs`,
+  див. «Статистика збірок»), дані (історія метрик) — у томі
   `dashboard-data`. Файлова система контейнера лише для читання, без capabilities, ліміт 512 МБ.
 - **Чому не весь корінь хоста.** Панель працює як uid 1000, тобто той самий користувач, що
   `maksym`. З `/` у контейнері вона могла б прочитати все, що читає `maksym`: SSH-ключі,
@@ -229,6 +230,53 @@ docker compose -f deploy/compose.yml stop dashboard
 docker run --rm -v server-dashboard_dashboard-data:/data alpine sh -c 'rm -f /data/mc-history.db*'
 docker compose -f deploy/compose.yml up -d dashboard
 ```
+
+## Статистика збірок
+
+Вкладка Minecraft → Packs показує статистику всіх збірок: гравці, години, номінації, зала
+слави. Дані панель бере з файлів самих збірок і нічого туди не пише.
+
+- **Що монтується.** Уся тека `/home/maksym/minecraft-culture` → `/packs`, **лише для
+  читання** (`:ro` у `compose.yml`). Збірка — кожна її підтека з `server.properties` або
+  `world/stats`. Панель читає `world/stats/*.json`, `world/advancements/*.json`,
+  `usercache.json`/`usernamecache.json`, імена файлів у `logs/` і `mods/` (логи не
+  розпаковуються) і рахує розмір `world/`. Тека з назвою `all` і теки, що починаються з
+  крапки, ігноруються.
+- **Змінні** (обидві в `environment:` у `compose.yml`): `PACKS_DIR=/packs` і `MC_PACK` — назва
+  теки поточної збірки (`allthemods`). Якщо `/packs` немає, вкладка показує `packs not
+configured`, решта панелі працює.
+- **Період збірки.** Початок — перший датований лог (`РРРР-ММ-ДД-N.log.gz`), кінець
+  збірки, що вже не поточна, — останній день її логів або час зміни `logs/latest.log`, якщо
+  він новіший (вміст логів не читається). Дні рахуються в часовому поясі панелі (`TIMEZONE`).
+- **Оновлення.** Перше сканування — у фоні після старту панелі (поки воно йде, вкладка показує
+  завантаження). Далі кожні 10 хвилин: поточна збірка перечитується повністю (розмір світу —
+  раз на годину), інші — лише якщо змінились файли в `stats/` чи `advancements/`.
+
+**Як змінити поточну збірку.** У `deploy/compose.yml` поміняти разом два місця: том
+`/home/maksym/minecraft-culture/<збірка>:/mc:ro` і `MC_PACK: <збірка>`. Потім
+`deploy/deploy.sh --no-pull`. Якщо поміняти лише одне, історія і стан сервера (з `/mc`) і
+позначка `now` у Packs показуватимуть різні збірки.
+
+Перевірки після деплою:
+
+```sh
+# без входу статистика не віддається: 401 на кожен
+for u in /api/packs /api/packs/all /api/packs/allthemods; do
+  curl -s -o /dev/null -w "$u %{http_code}\n" "http://127.0.0.1:8090$u"
+done
+# /packs лише для читання: має бути помилка «Read-only file system»
+docker exec server-dashboard-dashboard-1 touch /packs/x
+# години гравців поточної збірки з файлів (play_time / 72000) — звірити з лідерами у вкладці
+docker exec server-dashboard-dashboard-1 node -e '
+const fs = require("fs"), d = "/packs/allthemods/world/stats";
+for (const f of fs.readdirSync(d)) {
+  const c = JSON.parse(fs.readFileSync(d + "/" + f, "utf8")).stats["minecraft:custom"] ?? {};
+  console.log(f, ((c["minecraft:play_time"] ?? 0) / 72000).toFixed(2));
+}'
+```
+
+Для старої збірки — те саме з її текою замість `allthemods`. Гравці, які грали менше хвилини,
+у вкладці не показуються.
 
 ## Оновлення
 

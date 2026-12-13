@@ -71,7 +71,7 @@ export function Sky({ world, size = 112 }: { world: WorldState; size?: number })
         style={{ ...frame, background: 'var(--bg2)', opacity: 0.6 }}
         className="grid place-items-center p-2 text-center text-[11px] text-mut"
       >
-        сервер вимкнено
+        server is off
       </div>
     );
   }

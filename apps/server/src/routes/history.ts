@@ -9,8 +9,8 @@ import { z } from 'zod';
 import { assertNick, InvalidInputError } from '../minecraft/commands.js';
 import type { HistoryStore } from '../history/store.js';
 
-const BAD_REQUEST: ApiError = { error: 'bad_request', message: 'Некоректний запит' };
-const NOT_FOUND: ApiError = { error: 'not_found', message: 'Такого гравця в історії немає' };
+const BAD_REQUEST: ApiError = { error: 'bad_request', message: 'Invalid request' };
+const NOT_FOUND: ApiError = { error: 'not_found', message: 'No such player in the history' };
 const HOUR_MS = 3_600_000;
 
 /** Empty query values (`?q=`) count as absent. */

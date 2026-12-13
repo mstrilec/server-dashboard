@@ -9,26 +9,26 @@ function renderLogin() {
   return renderWithProviders(
     <Routes>
       <Route path="/login" element={<Login />} />
-      <Route path="/" element={<h1>Домашня</h1>} />
+      <Route path="/" element={<h1>Home</h1>} />
     </Routes>,
     { route: '/login' },
   );
 }
 
 describe('Login', () => {
-  it('shows «Неправильний пароль» on 401 and stays on the page', async () => {
+  it('shows «Wrong password» on 401 and stays on the page', async () => {
     const fetchMock = vi.fn(async () =>
-      jsonResponse(401, { error: 'bad_password', message: 'Неправильний пароль' }),
+      jsonResponse(401, { error: 'bad_password', message: 'Wrong password' }),
     );
     vi.stubGlobal('fetch', fetchMock);
     renderLogin();
 
-    await userEvent.type(screen.getByLabelText('Пароль'), 'wrong');
-    await userEvent.click(screen.getByRole('button', { name: 'Увійти' }));
+    await userEvent.type(screen.getByLabelText('Password'), 'wrong');
+    await userEvent.click(screen.getByRole('button', { name: 'Log in' }));
 
-    expect(await screen.findByRole('alert')).toHaveTextContent('Неправильний пароль');
-    expect(screen.getByLabelText('Пароль')).toHaveAttribute('aria-invalid', 'true');
-    expect(screen.queryByRole('heading', { name: 'Домашня' })).not.toBeInTheDocument();
+    expect(await screen.findByRole('alert')).toHaveTextContent('Wrong password');
+    expect(screen.getByLabelText('Password')).toHaveAttribute('aria-invalid', 'true');
+    expect(screen.queryByRole('heading', { name: 'Home' })).not.toBeInTheDocument();
     expect(fetchMock).toHaveBeenCalledWith(
       '/api/auth/login',
       expect.objectContaining({
@@ -43,16 +43,19 @@ describe('Login', () => {
     vi.stubGlobal(
       'fetch',
       vi.fn(async () =>
-        jsonResponse(429, { error: 'too_many', message: 'Забагато спроб. Спробуй за хвилину' }),
+        jsonResponse(429, {
+          error: 'too_many',
+          message: 'Too many attempts. Try again in a minute',
+        }),
       ),
     );
     renderLogin();
 
-    await userEvent.type(screen.getByLabelText('Пароль'), 'x');
-    await userEvent.click(screen.getByRole('button', { name: 'Увійти' }));
+    await userEvent.type(screen.getByLabelText('Password'), 'x');
+    await userEvent.click(screen.getByRole('button', { name: 'Log in' }));
 
     expect(await screen.findByRole('alert')).toHaveTextContent(
-      'Забагато спроб. Спробуй за хвилину',
+      'Too many attempts. Try again in a minute',
     );
   });
 
@@ -63,8 +66,8 @@ describe('Login', () => {
     );
     renderLogin();
 
-    await userEvent.type(screen.getByLabelText('Пароль'), 'right{Enter}');
+    await userEvent.type(screen.getByLabelText('Password'), 'right{Enter}');
 
-    expect(await screen.findByRole('heading', { name: 'Домашня' })).toBeInTheDocument();
+    expect(await screen.findByRole('heading', { name: 'Home' })).toBeInTheDocument();
   });
 });

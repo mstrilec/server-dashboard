@@ -9,12 +9,12 @@ import { McActions, type McAction } from './McActions';
 const MC_PORT = 25588;
 
 const STATUS_TEXT: Record<McState['status'], string> = {
-  unknown: "Немає зв'язку з Docker",
-  missing: 'Контейнер не створено',
-  stopped: 'Зупинений',
-  crashed: 'Впав',
-  starting: 'Запускається…',
-  running: 'Працює',
+  unknown: 'Cannot reach Docker',
+  missing: 'Container not created',
+  stopped: 'Stopped',
+  crashed: 'Crashed',
+  starting: 'Starting…',
+  running: 'Running',
 };
 
 const STATUS_TONE: Record<McState['status'], 'ok' | 'warn' | 'bad' | 'off'> = {
@@ -38,7 +38,7 @@ function useNow(active: boolean, everyMs = 30_000): number {
   return now;
 }
 
-/** 9.8 GB of 20 GB → «9.8 з 20 GB»; the unit is said once when both share it. */
+/** 9.8 GB of 20 GB → "9.8 of 20 GB"; the unit is said once when both share it. */
 export function memoryFact(used: number | null, limit: number | null): string {
   if (used === null) return '—';
   const u = formatBytes(used);
@@ -46,7 +46,7 @@ export function memoryFact(used: number | null, limit: number | null): string {
   const l = formatBytes(limit);
   const [uNum, uUnit] = u.split(' ');
   const [, lUnit] = l.split(' ');
-  return uUnit === lUnit ? `${uNum} з ${l}` : `${u} з ${l}`;
+  return uUnit === lUnit ? `${uNum} of ${l}` : `${u} of ${l}`;
 }
 
 function StatusLine({ mc }: { mc: McState }) {
@@ -77,9 +77,12 @@ function Facts({ mc }: { mc: McState }) {
   const facts: Array<[string, string]> = [
     ['TPS', running && mc.tps !== null ? mc.tps.toFixed(1) : '—'],
     // A stopped container has no live memory figure worth showing.
-    ["Пам'ять", live ? memoryFact(mc.memoryBytes, mc.memoryLimitBytes) : '—'],
-    ['Гравців', running ? (mc.max === null ? String(mc.online) : `${mc.online} з ${mc.max}`) : '—'],
-    ['Порт', String(MC_PORT)],
+    ['Memory', live ? memoryFact(mc.memoryBytes, mc.memoryLimitBytes) : '—'],
+    [
+      'Players',
+      running ? (mc.max === null ? String(mc.online) : `${mc.online} of ${mc.max}`) : '—',
+    ],
+    ['Port', String(MC_PORT)],
   ];
   return (
     <dl className="flex flex-wrap gap-x-[22px] gap-y-1 text-[13px] text-sub">

@@ -5,9 +5,9 @@ import type { McAction } from './McActions';
 
 // Start and restart return before Minecraft has loaded (1–3 min): say it is under way.
 const DONE: Record<McAction, string> = {
-  start: 'Запускається…',
-  stop: 'Зупинено',
-  restart: 'Перезапускається…',
+  start: 'Starting…',
+  stop: 'Stopped',
+  restart: 'Restarting…',
 };
 
 /** POST /api/minecraft/:action with a toast; the action being sent is `pending`. */

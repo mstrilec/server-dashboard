@@ -15,7 +15,7 @@ declare module 'fastify' {
 }
 
 export const SESSION_COOKIE = 'sd_session';
-const UNAUTHORIZED = { error: 'unauthorized', message: 'Потрібно увійти' };
+const UNAUTHORIZED = { error: 'unauthorized', message: 'Sign in required' };
 // /api/auth/me must stay reachable: it answers 401/204 itself.
 const PUBLIC_API = new Set(['GET /api/health', 'POST /api/auth/login', 'GET /api/auth/me']);
 /**
