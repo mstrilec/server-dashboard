@@ -23,6 +23,10 @@ export interface Config {
   mcLogTz: string;
   /** SMART report JSON for the NVMe drive. */
   smartPath: string;
+  /** Folder whose subfolders are Minecraft packs (read-only). */
+  packsDir: string;
+  /** Folder name of the pack that is running now; null when unset. */
+  mcPack: string | null;
 }
 
 const port = z.coerce.number().int().min(1).max(65535);
@@ -67,6 +71,8 @@ const EnvSchema = z.object({
   TIMEZONE: timeZone('Europe/Kyiv'),
   MC_LOG_TZ: timeZone('UTC'),
   SMART_PATH: nonEmpty.default('/smart/nvme0.json'),
+  PACKS_DIR: nonEmpty.default('/packs'),
+  MC_PACK: z.string().optional(),
 });
 
 /** Throws one Error naming every missing or invalid variable. */
@@ -103,5 +109,7 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
     timezone: e.TIMEZONE,
     mcLogTz: e.MC_LOG_TZ,
     smartPath: e.SMART_PATH,
+    packsDir: e.PACKS_DIR,
+    mcPack: e.MC_PACK?.trim() || null,
   };
 }
