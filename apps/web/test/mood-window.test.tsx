@@ -1,6 +1,6 @@
 import type { MetricsSnapshot } from '@sd/shared';
-import { act, screen } from '@testing-library/react';
-import { describe, expect, it, vi } from 'vitest';
+import { act, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { MoodWindow } from '../src/pages/overview/MoodWindow';
 import { fakeSocketClient, jsonResponse, renderWithProviders } from './utils';
 
@@ -20,10 +20,14 @@ function snapshot(at: number, percent: number, temperatureC: number | null = 40)
 }
 
 describe('MoodWindow', () => {
-  function setup() {
+  afterEach(() => vi.useRealTimers());
+
+  function setup(routes: Record<string, unknown> = {}) {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => jsonResponse(200, { timezone: 'Europe/Kyiv' })),
+      vi.fn(async (url: string) =>
+        jsonResponse(200, routes[String(url)] ?? { timezone: 'Europe/Kyiv' }),
+      ),
     );
     const { client, sockets } = fakeSocketClient();
     renderWithProviders(<MoodWindow />, { socket: client });
@@ -57,5 +61,53 @@ describe('MoodWindow', () => {
     const push = setup();
     push(snapshot(Date.UTC(2026, 11, 10, 23, 30), 5));
     expect(screen.getByText('Mood: sleeping')).toBeInTheDocument();
+  });
+
+  it('shows four vitals with their values', () => {
+    const push = setup({ '/api/disk/smart': { configured: false } });
+    push(
+      Object.assign(snapshot(NOON, 7, 42), {
+        memory: { usedBytes: 39, totalBytes: 100 },
+      }),
+    );
+    for (const label of ['energy', 'fullness', 'health', 'warmth']) {
+      expect(screen.getByText(label)).toBeInTheDocument();
+    }
+    expect(screen.getByText('93%')).toBeInTheDocument();
+    expect(screen.getByText('61%')).toBeInTheDocument();
+    expect(screen.getByText('42°C')).toBeInTheDocument();
+  });
+
+  it('shows dashes with no snapshot, no smart and no temperature', () => {
+    const push = setup({ '/api/disk/smart': { configured: false } });
+    expect(screen.getAllByText('—')).toHaveLength(4);
+    push(snapshot(NOON, 7, null));
+    expect(screen.queryByText('NaN%')).not.toBeInTheDocument();
+    expect(screen.getByText('—', { selector: '[data-vital="health"] *' })).toBeInTheDocument();
+    expect(screen.getByText('—', { selector: '[data-vital="warmth"] *' })).toBeInTheDocument();
+  });
+
+  it('draws an empty 48-cell strip without history', () => {
+    setup({ '/api/metrics/history': [] });
+    const strip = screen.getByRole('list', { name: 'mood · 24 h' });
+    const cells = within(strip).getAllByRole('listitem');
+    expect(cells).toHaveLength(48);
+    expect(cells[0]!.style.background).toBe('var(--s0)');
+  });
+
+  it('colours the strip by mood with a time title', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    vi.setSystemTime(Date.UTC(2026, 11, 10, 12, 10));
+    const at = Date.UTC(2026, 11, 10, 1, 5); // 03:05 Kyiv
+    const day = Date.UTC(2026, 11, 10, 9, 5);
+    setup({
+      '/api/metrics/history': [
+        { at, cpu: 5, memUsedBytes: 1, tempC: 40, rxBps: 0, txBps: 0 },
+        { at: day, cpu: 85, memUsedBytes: 1, tempC: 40, rxBps: 0, txBps: 0 },
+      ],
+    });
+    const sleepCell = await screen.findByTitle('03:00 · sleeping');
+    expect(sleepCell.style.background).toBe('var(--s1)');
+    expect(screen.getByTitle('11:00 · sweating').style.background).toBe('var(--bad)');
   });
 });
