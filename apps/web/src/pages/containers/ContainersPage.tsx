@@ -172,7 +172,7 @@ function Group({
     >
       <div
         aria-hidden="true"
-        className={`hidden gap-x-3 px-2 pb-1 text-[12px] text-mut md:grid ${ROW_COLS}`}
+        className={`-mx-2 hidden gap-x-3 px-2 pb-1 text-[12px] text-mut md:grid ${ROW_COLS}`}
       >
         <span />
         <span>status</span>

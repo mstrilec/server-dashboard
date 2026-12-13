@@ -263,7 +263,7 @@ describe('ContainersPage', () => {
         .map((e) => e.textContent)
         .filter(Boolean),
     ).toEqual(['status', 'cpu', 'ram', 'net ↓', 'net ↑']);
-    expect(header).toHaveClass('hidden', 'md:grid');
+    expect(header).toHaveClass('hidden', 'md:grid', '-mx-2', 'px-2');
     expect(header).toHaveAttribute('aria-hidden', 'true');
     const cols = 'md:grid-cols-[minmax(0,1fr)_minmax(0,160px)_56px_64px_80px_80px_272px]';
     expect(header).toHaveClass(cols);
