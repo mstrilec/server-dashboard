@@ -43,6 +43,9 @@ const run = (id: string, action: ContainerAction) =>
 
 const message = (err: unknown) => (err instanceof Error ? err.message : String(err));
 
+// Name, status, cpu, ram, net ↓, net ↑, actions; shared by the rows and their header.
+const ROW_COLS = 'md:grid-cols-[minmax(0,1fr)_minmax(0,160px)_56px_64px_80px_80px_272px]';
+
 const rate = (v: number | null) => (v === null ? '—' : formatRate(v));
 
 function ContainerRow({
@@ -73,13 +76,16 @@ function ContainerRow({
     void act(action).catch((err: unknown) => toast(message(err), 'bad'));
 
   return (
-    <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-md p-2 transition-colors duration-150 hover:bg-s0/60 md:grid-cols-[minmax(0,1fr)_minmax(0,160px)_56px_64px_80px_80px_272px] md:gap-y-0">
+    <li
+      className={`grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-md p-2 transition-colors duration-150 hover:bg-s0/60 ${ROW_COLS} md:gap-y-0`}
+    >
       <span className="flex min-w-0 items-center gap-2.5" title={c.name}>
         <StatusDot tone={containerTone(c)} />
         <span className="sr-only">{running ? 'Running:' : 'Not running:'}</span>
         <span className="truncate text-sm font-semibold">{name}</span>
       </span>
       <span className="col-start-2 row-start-1 text-right text-[13px] text-sub tabular-nums md:col-start-4">
+        <span className="md:hidden">ram </span>
         {c.memoryBytes === null ? '—' : formatBytes(c.memoryBytes)}
       </span>
       <span className="col-span-full row-start-2 truncate pl-[18px] text-xs text-sub md:col-span-1 md:col-start-2 md:row-start-1 md:pl-0 md:text-[13px]">
@@ -87,6 +93,7 @@ function ContainerRow({
       </span>
       <div className="col-span-full row-start-3 flex justify-between gap-2 pl-[18px] text-xs text-sub tabular-nums md:contents md:pl-0 md:text-[13px]">
         <span aria-label="cpu" className="md:col-start-3 md:row-start-1 md:text-right">
+          <span className="md:hidden">cpu </span>
           {formatPercent(c.cpuPercent)}
         </span>
         <span aria-label="↓ rx" className="md:col-start-5 md:row-start-1 md:text-right">
@@ -163,6 +170,17 @@ function Group({
       }
       index={index}
     >
+      <div
+        aria-hidden="true"
+        className={`hidden gap-x-3 px-2 pb-1 text-[12px] text-mut md:grid ${ROW_COLS}`}
+      >
+        <span />
+        <span>status</span>
+        <span className="text-right">cpu</span>
+        <span className="text-right">ram</span>
+        <span className="text-right">net ↓</span>
+        <span className="text-right">net ↑</span>
+      </div>
       <ul className="-mx-2 flex flex-col gap-1 md:gap-0.5">
         {group.containers.map((c) => (
           <ContainerRow key={c.id} container={c} series={history.get(containerKey(c))} />

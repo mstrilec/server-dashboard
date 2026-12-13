@@ -254,7 +254,10 @@ describe('TopContainers', () => {
 
   it('lists the six largest by memory, without protected containers', () => {
     renderWithProviders(<TopContainers containers={LIST} error={null} />);
-    const names = screen.getAllByRole('row').map((r) => r.firstElementChild?.textContent);
+    const names = screen
+      .getAllByRole('row')
+      .slice(1)
+      .map((r) => r.firstElementChild?.textContent);
     expect(names).toEqual(['b', 'f', 'd', 'e', 'g', 'a']);
     expect(screen.queryByText('dashboard')).not.toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'all containers' })).toHaveAttribute(
@@ -273,8 +276,28 @@ describe('TopContainers by cpu', () => {
       container('idle', 5),
     ];
     renderWithProviders(<TopContainers containers={list} error={null} />);
-    const names = screen.getAllByRole('row').map((r) => r.firstElementChild?.textContent);
+    const names = screen
+      .getAllByRole('row')
+      .slice(1)
+      .map((r) => r.firstElementChild?.textContent);
     expect(names).toEqual(['cpu-high', 'mem-big', 'tie-big', 'idle']);
+  });
+
+  it('labels the columns', () => {
+    renderWithProviders(<TopContainers containers={[container('web', 10)]} error={null} />);
+    const heads = screen.getAllByRole('columnheader');
+    expect(heads.map((h) => h.textContent)).toEqual(['container', 'cpu', 'ram']);
+    for (const h of heads) expect(h).toHaveAttribute('scope', 'col');
+  });
+
+  it('keeps the name column wide, truncated, with the full name in a tooltip', () => {
+    const long = 'a-very-long-container-name-that-does-not-fit-1';
+    renderWithProviders(
+      <TopContainers containers={[container(long, 10, { cpuPercent: 12.3 })]} error={null} />,
+    );
+    const cell = screen.getByText(long).closest('td')!;
+    expect(cell).toHaveClass('w-full', 'truncate');
+    expect(cell).toHaveAttribute('title', long);
   });
 });
 

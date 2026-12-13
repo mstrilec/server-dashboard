@@ -43,10 +43,23 @@ export function TopContainers({
         <ErrorNotice>{error}</ErrorNotice>
       ) : (
         <table className="w-full border-collapse text-[12.5px]">
+          <thead>
+            <tr className="text-[12px] text-mut">
+              <th scope="col" className="pb-1 text-left font-normal">
+                container
+              </th>
+              <th scope="col" className="pr-3 pb-1 text-right font-normal">
+                cpu
+              </th>
+              <th scope="col" className="pb-1 text-right font-normal">
+                ram
+              </th>
+            </tr>
+          </thead>
           <tbody>
             {topByLoad(containers).map((c) => (
               <tr key={c.id}>
-                <td className="max-w-0 truncate py-[5px] text-tx">
+                <td className="w-full max-w-0 truncate py-[5px] text-tx" title={c.name}>
                   <span className="mr-2.5 inline-flex align-[1px]">
                     <StatusDot tone={containerTone(c)} />
                   </span>

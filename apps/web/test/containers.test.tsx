@@ -246,6 +246,42 @@ describe('ContainersPage', () => {
     expect(within(web).getByLabelText('↑ tx')).toHaveTextContent('2.5 KB/s');
   });
 
+  it('labels the columns above each group and on narrow rows', () => {
+    mockApi();
+    setup(
+      page,
+      '/containers',
+      LIST.map((c) =>
+        c.id === 'w1' ? { ...c, cpuPercent: 23.3, memoryBytes: 11 * 1024 ** 3, rxBps: 1100 } : c,
+      ),
+    );
+    const pokedrop = screen.getByRole('region', { name: 'pokedrop' });
+    const row = within(pokedrop).getByText('web').closest('li')!;
+    const header = within(pokedrop).getByText('net ↓').parentElement!;
+    expect(
+      Array.from(header.children)
+        .map((e) => e.textContent)
+        .filter(Boolean),
+    ).toEqual(['status', 'cpu', 'ram', 'net ↓', 'net ↑']);
+    expect(header).toHaveClass('hidden', 'md:grid');
+    expect(header).toHaveAttribute('aria-hidden', 'true');
+    const cols = 'md:grid-cols-[minmax(0,1fr)_minmax(0,160px)_56px_64px_80px_80px_272px]';
+    expect(header).toHaveClass(cols);
+    expect(row).toHaveClass(cols);
+    expect(within(row).getByLabelText('cpu')).toHaveTextContent('cpu 23.3%');
+    expect(within(row).getByText('11 GB').parentElement).toHaveTextContent('ram 11 GB');
+    expect(within(row).getByText('ram')).toHaveClass('md:hidden');
+    expect(within(row).getByText('cpu')).toHaveClass('md:hidden');
+  });
+
+  it('labels the columns of «who eats resources»', () => {
+    mockApi();
+    setup(page, '/containers');
+    const win = screen.getByRole('region', { name: 'who eats resources' });
+    for (const t of ['container', 'cpu', 'ram'])
+      expect(within(win).getByText(t)).toBeInTheDocument();
+  });
+
   it('draws 24 h sparklines from the history series of the container key', async () => {
     const series: ContainerSeries[] = [
       {

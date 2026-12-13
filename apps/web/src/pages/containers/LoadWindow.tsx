@@ -4,6 +4,8 @@ import { Window } from '../../components/glass/Window';
 import { byLoad, formatPercent } from '../../lib/containers';
 import { formatBytes } from '../../lib/format';
 
+const LOAD_COLS = 'grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1.4fr)]';
+
 /** Who is eating resources: running containers by CPU (scale 0–100 % × cores), then memory. */
 export function LoadWindow({
   containers,
@@ -21,11 +23,19 @@ export function LoadWindow({
 
   return (
     <Window title="who eats resources" index={index}>
+      <div
+        aria-hidden="true"
+        className={`${LOAD_COLS} hidden gap-x-3 pb-1.5 text-[12px] text-mut md:grid`}
+      >
+        <span>container</span>
+        <span>cpu</span>
+        <span>ram</span>
+      </div>
       <ul className="flex flex-col gap-2.5">
         {running.map((c) => (
           <li
             key={c.id}
-            className="grid grid-cols-[minmax(0,1fr)_minmax(0,1.4fr)_minmax(0,1.4fr)] items-center gap-x-3 gap-y-1 max-md:grid-cols-2 max-md:[&>[data-name]]:col-span-full"
+            className={`${LOAD_COLS} grid items-center gap-x-3 gap-y-1 max-md:grid-cols-2 max-md:[&>[data-name]]:col-span-full`}
           >
             <span data-name className="truncate text-[13px] font-semibold" title={c.name}>
               {containerKey(c)}
