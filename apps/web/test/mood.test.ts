@@ -111,6 +111,10 @@ describe('vitals', () => {
     });
   });
 
+  it('flags a SMART state other than good as bad health', () => {
+    expect(vitals(snap(7, 39, 100), smartReport({ health: 'warn' })).health.bad).toBe(true);
+  });
+
   it('flags media errors as bad health', () => {
     expect(vitals(snap(7, 39, 100), smartReport({ mediaErrors: 1 })).health.bad).toBe(true);
   });
@@ -186,5 +190,19 @@ describe('moodTimeline', () => {
     expect(at(Date.UTC(2026, 11, 10, 9, 0))).toBe('sweat');
     expect(at(Date.UTC(2026, 11, 10, 10, 0))).toBe('sweat');
     expect(at(Date.UTC(2026, 11, 10, 11, 0))).toBeNull();
+  });
+
+  it('keeps sweating through a 65% bucket after an 85% one, across empty buckets', () => {
+    const base = Date.UTC(2026, 11, 10, 8, 0);
+    const t = moodTimeline(
+      [point(base, 85), point(base + 30 * 60_000, 65), point(base + 90 * 60_000, 65)],
+      'Europe/Kyiv',
+      now,
+    );
+    const at = (ms: number) => t.find((b) => b.start === ms)!.mood;
+    expect(at(base)).toBe('sweat');
+    expect(at(base + 30 * 60_000)).toBe('sweat');
+    expect(at(base + 60 * 60_000)).toBeNull();
+    expect(at(base + 90 * 60_000)).toBe('sweat');
   });
 });

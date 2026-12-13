@@ -1,6 +1,8 @@
 import type { MetricsSnapshot } from '@sd/shared';
 import { act, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { MoodWindow } from '../src/pages/overview/MoodWindow';
 import { fakeSocketClient, jsonResponse, renderWithProviders } from './utils';
 
@@ -109,5 +111,18 @@ describe('MoodWindow', () => {
     const sleepCell = await screen.findByTitle('03:00 · sleeping');
     expect(sleepCell.style.background).toBe('var(--s1)');
     expect(screen.getByTitle('11:00 · sweating').style.background).toBe('var(--bad)');
+  });
+
+  it('pulse line dash covers the whole line, so the reduced-motion end state is full', () => {
+    setup();
+    const css = readFileSync(resolve(import.meta.dirname, '../src/styles/motion.css'), 'utf8');
+    const rule = css.match(/\.pulse-line\s*{([^}]*)}/)![1]!;
+    const dash = Number(/stroke-dasharray:\s*(\d+)/.exec(rule)![1]);
+    expect(dash).toBeGreaterThanOrEqual(1200);
+    expect(rule).toMatch(/stroke-dashoffset:\s*0\s*;/);
+    expect(css).toMatch(new RegExp(`@keyframes ecg {\\s*from {\\s*stroke-dashoffset: ${dash};`));
+    expect(screen.getByRole('img', { name: 'pulse' }).querySelector('polyline')).toHaveClass(
+      'pulse-line',
+    );
   });
 });

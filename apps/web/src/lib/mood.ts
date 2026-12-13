@@ -62,7 +62,7 @@ export function vitals(
         : null,
     health: {
       value: typeof wear === 'number' && Number.isFinite(wear) ? pct(100 - wear) : null,
-      bad: smartOk !== null && (smartOk.mediaErrors > 0 || smartOk.health === 'bad'),
+      bad: smartOk !== null && (smartOk.mediaErrors > 0 || smartOk.health !== 'good'),
     },
     warmthC: typeof temp === 'number' && Number.isFinite(temp) ? temp : null,
   };
@@ -103,13 +103,13 @@ export function moodTimeline(
     b.n += 1;
     if (pt.tempC !== null && (b.temp === null || pt.tempC > b.temp)) b.temp = pt.tempC;
   }
+  // Carry the mood forward in time so the strip has the same hysteresis as the live caption.
+  let carried: Mood = 'calm';
   return sums.map((b, i) => {
     const start = first + i * BUCKET_MS;
     if (b.n === 0) return { start, mood: null };
-    return {
-      start,
-      mood: nextMood('calm', { cpuAvg30s: b.cpu / b.n, tempC: b.temp, at: start, tz }),
-    };
+    carried = nextMood(carried, { cpuAvg30s: b.cpu / b.n, tempC: b.temp, at: start, tz });
+    return { start, mood: carried };
   });
 }
 

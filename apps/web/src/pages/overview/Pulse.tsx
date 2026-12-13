@@ -16,7 +16,6 @@ export function Pulse({ cpuAvg30s }: { cpuAvg30s: number | null }) {
         <polyline
           className="pulse-line"
           style={{ '--pulse-dur': `${(60 / bpm).toFixed(3)}s` } as CSSProperties}
-          pathLength={100}
           points="0,12 30,12 36,12 40,4 45,21 50,12 62,12 68,9 74,12 120,12"
           fill="none"
           stroke="currentColor"

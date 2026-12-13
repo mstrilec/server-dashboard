@@ -13,11 +13,12 @@ import { useSmart } from '../../lib/smart';
 import { useSystemInfo } from '../../lib/system';
 import { safeTimeZone, useNow } from '../../lib/time';
 import { useChannel } from '../../lib/ws';
-import type { MetricsSnapshot } from '@sd/shared';
+import type { MetricsPoint, MetricsSnapshot } from '@sd/shared';
 import { MoodStrip } from './MoodStrip';
 import { Pulse } from './Pulse';
 
 const TONE_BG: Record<Tone, string> = { ok: 'bg-ok', warn: 'bg-warn', bad: 'bg-bad' };
+const NONE: MetricsPoint[] = [];
 const WARMTH_MAX_C = 90;
 
 function Vital({
@@ -53,7 +54,7 @@ export function MoodWindow({ index, className }: { index?: number; className?: s
   const tz = safeTimeZone(useSystemInfo().data?.timezone);
   const now = useNow(60_000);
   const v = vitals(snapshot, smart);
-  const points = Array.isArray(history) ? history : [];
+  const points = Array.isArray(history) ? history : NONE;
   const timeline = useMemo(() => moodTimeline(points, tz, now), [points, tz, now]);
 
   return (
