@@ -14,6 +14,7 @@ function Stat({ label, children }: { label: string; children: ReactNode }) {
 }
 
 const km = (n: number) => `${groupThousands(n)} km`;
+const hp = (n: number) => `${groupThousands(Math.round(n))} hp`;
 
 /** Stats of one player of the pack. */
 export function PlayerCard({
@@ -34,8 +35,15 @@ export function PlayerCard({
         <Stat label="deaths">{groupThousands(player.deaths)}</Stat>
         <Stat label="mobs">{groupThousands(player.mobKills)}</Stat>
         <Stat label="mined">{groupThousands(player.blocksMined)}</Stat>
+        <Stat label="crafted">{groupThousands(player.itemsCrafted)}</Stat>
         <Stat label="walked">{km(player.walkedKm)}</Stat>
         <Stat label="flown">{km(player.flownKm)}</Stat>
+        <Stat label="swum">{km(player.swumKm)}</Stat>
+        <Stat label="ridden">{km(player.ridKm)}</Stat>
+        <Stat label="jumps">{groupThousands(player.jumps)}</Stat>
+        <Stat label="damage dealt">{hp(player.damageDealt)}</Stat>
+        <Stat label="damage taken">{hp(player.damageTaken)}</Stat>
+        <Stat label="trades">{groupThousands(player.trades)}</Stat>
         <Stat label="advancements">{groupThousands(player.advancements)}</Stat>
         <Stat label="last seen">
           {player.lastSeen === null ? '—' : formatPackDate(player.lastSeen, tz)}

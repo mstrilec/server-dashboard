@@ -16,9 +16,12 @@ export function HallOfFame({
 }) {
   const columns = [...packs].sort(
     (a, b) =>
-      (a.period?.start ?? Infinity) - (b.period?.start ?? Infinity) || a.id.localeCompare(b.id),
+      (a.period?.start ?? Infinity) - (b.period?.start ?? Infinity) ||
+      a.id.localeCompare(b.id, 'en', { sensitivity: 'base' }),
   );
-  const rows = [...entries].sort((a, b) => b.total - a.total || a.name.localeCompare(b.name));
+  const rows = [...entries].sort(
+    (a, b) => b.total - a.total || a.name.localeCompare(b.name, 'en', { sensitivity: 'base' }),
+  );
   return (
     <Window title="~/hall of fame · hours per pack" index={index} className={className}>
       {rows.length === 0 ? (
@@ -46,7 +49,7 @@ export function HallOfFame({
                 <tr key={r.name}>
                   <td className="py-1 pr-3 text-left font-semibold whitespace-nowrap">{r.name}</td>
                   {columns.map((p) => {
-                    const h = r.hours[p.id];
+                    const h = Object.hasOwn(r.hours, p.id) ? r.hours[p.id] : undefined;
                     return (
                       <td
                         key={p.id}

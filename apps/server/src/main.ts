@@ -78,11 +78,11 @@ const systemInfo = cachedSystemInfo({
 
 const smart = new SmartService(config.smartPath);
 
-// Log file names are dated in the Minecraft server's zone, like the timestamps inside.
+// Period days follow the log file names, which are dated in the user's zone.
 const packs = new PacksService({
   dir: config.packsDir,
   current: config.mcPack,
-  tz: config.mcLogTz,
+  tz: config.timezone,
   logger: { warn: (obj, msg) => app.log.warn(obj, msg) },
 });
 

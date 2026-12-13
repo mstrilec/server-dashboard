@@ -6,7 +6,11 @@ import { formatPackDate, PACK_COLORS } from '../../../lib/packs';
 export function chronological(packs: PackSummary[]): PackSummary[] {
   return packs
     .filter((p) => p.period !== null)
-    .sort((a, b) => a.period!.start - b.period!.start || a.id.localeCompare(b.id));
+    .sort(
+      (a, b) =>
+        a.period!.start - b.period!.start ||
+        a.id.localeCompare(b.id, 'en', { sensitivity: 'base' }),
+    );
 }
 
 export function packColor(packs: PackSummary[], id: string): string {

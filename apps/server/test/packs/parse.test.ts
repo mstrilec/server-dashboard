@@ -196,6 +196,32 @@ describe('periodFromLogs', () => {
       end: Date.UTC(2026, 11, 12, 21, 59, 59, 999),
     });
   });
+  it('uses EEST day boundaries in summer', () => {
+    // 21 Jun is UTC+3: local midnight is 21:00 UTC the day before.
+    expect(periodFromLogs(['2026-06-20-1.log.gz'], 'Europe/Kyiv')).toEqual({
+      start: Date.UTC(2026, 5, 19, 21, 0, 0, 0),
+      end: Date.UTC(2026, 5, 20, 20, 59, 59, 999),
+    });
+  });
+  it('handles the spring change (EET to EEST on 28 Mar 2027)', () => {
+    // 27 Mar is still UTC+2, so the day after ends at 22:00 UTC; 28 Mar 00:00 EET = 27 Mar 22:00 UTC.
+    expect(periodFromLogs(['2027-03-27-1.log.gz'], 'Europe/Kyiv')).toEqual({
+      start: Date.UTC(2027, 2, 26, 22, 0, 0, 0),
+      end: Date.UTC(2027, 2, 27, 21, 59, 59, 999),
+    });
+    // 28 Mar is a 23 hour day: 00:00 EET to 29 Mar 00:00 EEST (28 Mar 21:00 UTC).
+    expect(periodFromLogs(['2027-03-28-1.log.gz'], 'Europe/Kyiv')).toEqual({
+      start: Date.UTC(2027, 2, 27, 22, 0, 0, 0),
+      end: Date.UTC(2027, 2, 28, 20, 59, 59, 999),
+    });
+  });
+  it('handles the autumn change (EEST to EET on 31 Oct 2027)', () => {
+    // 31 Oct is a 25 hour day: 00:00 EEST (30 Oct 21:00 UTC) to 1 Nov 00:00 EET (31 Oct 22:00 UTC).
+    expect(periodFromLogs(['2027-10-31-1.log.gz'], 'Europe/Kyiv')).toEqual({
+      start: Date.UTC(2027, 9, 30, 21, 0, 0, 0),
+      end: Date.UTC(2027, 9, 31, 21, 59, 59, 999),
+    });
+  });
   it('returns null without dated logs', () => {
     expect(periodFromLogs(['latest.log', 'debug-1.log.gz'], 'Europe/Kyiv')).toBeNull();
   });

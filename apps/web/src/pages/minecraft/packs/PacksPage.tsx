@@ -65,19 +65,28 @@ export function PacksPage() {
   const select = (id: string | null) => setParams(id ? { pack: id } : {}, { replace: true });
 
   let body;
+  // A failed refetch keeps showing the data already loaded; the error shows only without data.
   if (list.isPending) body = <Note>loading…</Note>;
-  else if (list.isError) body = <ErrorNotice>{list.error.message}</ErrorNotice>;
+  else if (!list.data) body = <ErrorNotice>{list.error!.message}</ErrorNotice>;
   else if (list.data.status === 'scanning') body = <Note>scanning packs…</Note>;
   else if (list.data.status === 'not_configured') body = <Note>packs not configured</Note>;
   else {
     let content;
     if (selected) {
-      if (one.isError) content = <ErrorNotice>{one.error.message}</ErrorNotice>;
-      else if (!one.data) content = <Note>loading…</Note>;
-      else content = <OnePack key={selected} detail={one.data} tz={tz} />;
-    } else if (all.isError) content = <ErrorNotice>{all.error.message}</ErrorNotice>;
-    else if (!all.data) content = <Note>loading…</Note>;
-    else if (all.data.status === 'ok') content = <AllPacks data={all.data} tz={tz} />;
+      if (!one.data) {
+        content = one.isError ? (
+          <ErrorNotice>{one.error.message}</ErrorNotice>
+        ) : (
+          <Note>loading…</Note>
+        );
+      } else content = <OnePack key={selected} detail={one.data} tz={tz} />;
+    } else if (!all.data) {
+      content = all.isError ? (
+        <ErrorNotice>{all.error.message}</ErrorNotice>
+      ) : (
+        <Note>loading…</Note>
+      );
+    } else if (all.data.status === 'ok') content = <AllPacks data={all.data} tz={tz} />;
     else
       content = (
         <Note>{all.data.status === 'scanning' ? 'scanning packs…' : 'packs not configured'}</Note>

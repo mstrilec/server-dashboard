@@ -10,9 +10,9 @@ import type {
 import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Route, Routes } from 'react-router';
-import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { AppShell } from '../src/components/AppShell';
-import { awardTitle, formatHours } from '../src/lib/packs';
+import { awardTitle, awardValue, formatHours } from '../src/lib/packs';
 import { McTabs } from '../src/pages/minecraft/McTabs';
 import { PacksPage } from '../src/pages/minecraft/packs/PacksPage';
 import { jsonResponse, renderWithProviders, setViewportWidth } from './utils';
@@ -154,8 +154,24 @@ describe('helpers', () => {
   it('formatHours: one decimal below 10, whole above, grouped thousands', () => {
     expect(formatHours(3.5)).toBe('3.5 h');
     expect(formatHours(212.4)).toBe('212 h');
-    expect(formatHours(0)).toBe('0 h');
+    expect(formatHours(0.1)).toBe('0.1 h');
     expect(formatHours(4120.6)).toBe('4 121 h');
+  });
+
+  it('formatHours: below 0.1 h is <0.1 h, also for 0', () => {
+    expect(formatHours(0.09)).toBe('<0.1 h');
+    expect(formatHours(0.0004)).toBe('<0.1 h');
+    expect(formatHours(0)).toBe('<0.1 h');
+  });
+
+  it('awardValue: every award has a unit', () => {
+    const v = (kind: PackAward['kind'], value: number) => awardValue({ kind, winner: null, value });
+    expect(v('deaths', 103)).toBe('103 deaths');
+    expect(v('miner', 412000)).toBe('412k blocks');
+    expect(v('explorer', 3912)).toBe('3 912 km');
+    expect(v('slayer', 340)).toBe('340 mobs');
+    expect(v('trader', 1204)).toBe('1 204 trades');
+    expect(v('achiever', 612)).toBe('612 advancements');
   });
 
   it('awardTitle', () => {
@@ -296,8 +312,49 @@ describe('PacksPage: one pack', () => {
 
     const awardsBox = screen.getByRole('region', { name: /awards/ });
     expect(within(awardsBox).getAllByRole('listitem')).toHaveLength(6);
+    expect(within(awardsBox).getByText(/187 deaths/)).toBeInTheDocument();
 
     expect(screen.getByRole('heading', { name: '~/player · ded_control' })).toBeInTheDocument();
+  });
+
+  it('the player card shows every counter with units', async () => {
+    const full = player('ded_control', 212, {
+      itemsCrafted: 5120,
+      swumKm: 12,
+      ridKm: 340,
+      jumps: 98000,
+      damageDealt: 15400.4,
+      damageTaken: 880,
+      trades: 77,
+    });
+    mockApi({
+      ...okRoutes,
+      '/api/packs/pack-alpha': { body: { ...detail, players: [full] } },
+    });
+    renderPacks('/minecraft/packs?pack=pack-alpha');
+    const card = await screen.findByRole('region', { name: '~/player · ded_control' });
+    const rows = Object.fromEntries(
+      within(card)
+        .getAllByText(/./, { selector: 'dt' })
+        .map((dt) => [dt.textContent, dt.nextElementSibling!.textContent]),
+    );
+    expect(rows).toEqual({
+      time: '212 h',
+      deaths: '41',
+      mobs: '28 140',
+      mined: '301 000',
+      crafted: '5 120',
+      walked: '1 840 km',
+      flown: '2 072 km',
+      swum: '12 km',
+      ridden: '340 km',
+      jumps: '98 000',
+      'damage dealt': '15 400 hp',
+      'damage taken': '880 hp',
+      trades: '77',
+      advancements: '612',
+      'last seen': expect.stringContaining('2026'),
+    });
   });
 
   it('a click on another nick switches the player card', async () => {
@@ -338,5 +395,101 @@ describe('PacksPage: states', () => {
     mockApi({});
     renderPacks();
     await waitFor(() => expect(screen.getByText('packs not configured')).toBeInTheDocument());
+  });
+});
+
+describe('PacksPage: polling and errors', () => {
+  afterEach(() => {
+    vi.useRealTimers();
+  });
+
+  /** Answers the routes in turn; the last answer repeats. */
+  function sequence(path: string, answers: { status?: number; body: unknown }[]) {
+    let i = 0;
+    const rest = { ...okRoutes } as Record<string, { status?: number; body: unknown }>;
+    const fetchMock = vi.fn<typeof fetch>(async (input) => {
+      const p = new URL(String(input), 'http://test').pathname;
+      if (p === path) {
+        const a = answers[Math.min(i++, answers.length - 1)]!;
+        return jsonResponse(a.status ?? 200, a.body);
+      }
+      const route = rest[p];
+      return route
+        ? jsonResponse(route.status ?? 200, route.body)
+        : jsonResponse(404, { error: 'not_found', message: 'Not found' });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    return fetchMock;
+  }
+
+  it('the scanning placeholder clears by itself, polling every 3 s', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    const fetchMock = sequence('/api/packs', [
+      { body: { status: 'scanning' } },
+      { body: { status: 'scanning' } },
+      { body: list },
+    ]);
+    renderPacks();
+    expect(await screen.findByText('scanning packs…')).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(2_000);
+    expect(paths(fetchMock).filter((p) => p === '/api/packs')).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(1_500);
+    await vi.advanceTimersByTimeAsync(3_100);
+    expect(await screen.findByRole('table', { name: 'hall of fame' })).toBeInTheDocument();
+    expect(screen.queryByText('scanning packs…')).not.toBeInTheDocument();
+    const calls = paths(fetchMock).filter((p) => p === '/api/packs').length;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(paths(fetchMock).filter((p) => p === '/api/packs')).toHaveLength(calls);
+  });
+
+  it('a pack that answers 503 scanning is retried every 3 s', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    sequence('/api/packs/pack-alpha', [
+      { status: 503, body: { error: 'scanning', message: 'Packs are still being scanned' } },
+      { body: detail },
+    ]);
+    renderPacks('/minecraft/packs?pack=pack-alpha');
+    await vi.advanceTimersByTimeAsync(500);
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(3_100);
+    expect(await screen.findByLabelText('pack facts')).toBeInTheDocument();
+  });
+
+  it('a failed refetch keeps showing the loaded data', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    // scanning (polled) -> error -> ok: the error must not replace what was there.
+    sequence('/api/packs', [
+      { body: { status: 'scanning' } },
+      { status: 500, body: { error: 'x', message: 'Boom' } },
+      { body: list },
+    ]);
+    renderPacks();
+    expect(await screen.findByText('scanning packs…')).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(3_100);
+    expect(screen.queryByText('Boom')).not.toBeInTheDocument();
+    expect(screen.getByText('scanning packs…')).toBeInTheDocument();
+    await vi.advanceTimersByTimeAsync(3_100);
+    expect(await screen.findByRole('table', { name: 'hall of fame' })).toBeInTheDocument();
+  });
+
+  it('shows the error when there is no data at all', async () => {
+    sequence('/api/packs', [{ status: 500, body: { error: 'x', message: 'Boom' } }]);
+    renderPacks();
+    expect(await screen.findByText('Boom')).toBeInTheDocument();
+  });
+
+  it('hall of fame ignores inherited keys such as constructor', async () => {
+    const odd: PackSummary = { ...beta, id: 'constructor' };
+    mockApi({
+      ...okRoutes,
+      '/api/packs': { body: { ...list, packs: [odd, alpha] } },
+      '/api/packs/all': {
+        body: { ...all, packs: [odd, alpha], hallOfFame: [hall[1]!] },
+      },
+    });
+    renderPacks();
+    const table = await screen.findByRole('table', { name: 'hall of fame' });
+    const cells = within(within(table).getAllByRole('row')[1]!).getAllByRole('cell');
+    expect(cells.map((c) => c.textContent)).toEqual(['ded_control', '—', '212 h', '221 h']);
   });
 });

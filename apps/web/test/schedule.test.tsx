@@ -143,8 +143,8 @@ describe('ScheduleWidget', () => {
       nextRunAt: Date.now() + 41_712_000,
     });
     renderWithProviders(<ScheduleWidget />);
-    expect(await screen.findByText('04:25 «in 5 min»')).toBeInTheDocument();
-    expect(screen.getByText('04:29 «in 1 min»')).toBeInTheDocument();
+    expect(await screen.findByText('04:25 chat warning · 5 min')).toBeInTheDocument();
+    expect(screen.getByText('04:29 chat warning · 1 min')).toBeInTheDocument();
     expect(screen.getByText('04:30 save-all → stop → start')).toBeInTheDocument();
     expect(screen.getByText(/^11:3[45]:\d\d$/)).toBeInTheDocument();
   });
@@ -152,8 +152,8 @@ describe('ScheduleWidget', () => {
   it('wraps the warning times over midnight', async () => {
     mockSchedule({ ...STATE, settings: { enabled: true, time: '00:03' } });
     renderWithProviders(<ScheduleWidget />);
-    expect(await screen.findByText('23:58 «in 5 min»')).toBeInTheDocument();
-    expect(screen.getByText('00:02 «in 1 min»')).toBeInTheDocument();
+    expect(await screen.findByText('23:58 chat warning · 5 min')).toBeInTheDocument();
+    expect(screen.getByText('00:02 chat warning · 1 min')).toBeInTheDocument();
   });
 
   it('says it is off', async () => {

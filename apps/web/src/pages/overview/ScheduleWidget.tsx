@@ -28,8 +28,8 @@ export function ScheduleWidget({ index, className }: { index?: number; className
               {state.nextRunAt === null ? '—' : formatCountdown(state.nextRunAt - now)}
             </p>
             <ul className="mt-3 flex flex-col gap-1 text-[12.5px] text-sub tabular-nums">
-              <li>{`${minusMinutes(time, 5)} «in 5 min»`}</li>
-              <li>{`${minusMinutes(time, 1)} «in 1 min»`}</li>
+              <li>{`${minusMinutes(time, 5)} chat warning · 5 min`}</li>
+              <li>{`${minusMinutes(time, 1)} chat warning · 1 min`}</li>
               <li>{`${time} save-all → stop → start`}</li>
             </ul>
           </>

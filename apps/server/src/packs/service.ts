@@ -61,6 +61,7 @@ const RESERVED = 'all';
 const byName = (a: { name: string }, b: { name: string }) =>
   a.name.localeCompare(b.name, 'en', { sensitivity: 'base' });
 const byVersionDesc = (a: string, b: string) => b.localeCompare(a, 'en', { numeric: true });
+const byId = (a: string, b: string) => a.localeCompare(b, 'en', { sensitivity: 'base' });
 
 /** Directory entries (symlinks are reported as such, never followed); [] if unreadable. */
 async function entries(dir: string): Promise<Dirent[]> {
@@ -143,7 +144,7 @@ function packOrder(a: PackSummary, b: PackSummary): number {
     if (kb === null) return -1;
     return kb - ka;
   }
-  return a.id.localeCompare(b.id);
+  return byId(a.id, b.id);
 }
 
 /**
@@ -175,7 +176,8 @@ export function hallOfFame(
 
   const merged: { entry: HallOfFameEntry; stats: PackPlayerStats }[] = [];
   for (const group of groups.values()) {
-    const hours: Record<string, number> = {};
+    // No prototype: a pack folder may be called `constructor` or `__proto__`.
+    const hours: Record<string, number> = Object.create(null) as Record<string, number>;
     for (const r of group) hours[r.pack] = (hours[r.pack] ?? 0) + r.p.hours;
     const shown = group.reduce((best, r) =>
       hours[r.pack]! > hours[best.pack]! || (r.pack === best.pack && r.p.hours > best.p.hours)
@@ -193,7 +195,12 @@ export function hallOfFame(
     }
     const total = Object.values(hours).reduce((a, h) => a + h, 0);
     merged.push({
-      entry: { name: shown.name, uuids: [...new Set(group.map((r) => r.p.uuid))], hours, total },
+      entry: {
+        name: shown.name,
+        uuids: [...new Set(group.map((r) => r.p.uuid))],
+        hours: { ...hours },
+        total,
+      },
       stats: stats as PackPlayerStats,
     });
   }
@@ -279,9 +286,14 @@ export class PacksService {
       const code = (err as NodeJS.ErrnoException).code;
       if (code !== 'ENOENT' && code !== 'ENOTDIR') {
         this.log.warn({ err, dir: this.dir }, 'packs dir unreadable');
+        // A transient error keeps the last good data.
+        if (this.state.status === 'ok') return;
       }
       this.state = { status: 'not_configured' };
       return;
+    }
+    if (this.current !== null && !dirents.some((e) => e.isDirectory() && e.name === this.current)) {
+      this.log.warn({ dir: this.dir }, `MC_PACK "${this.current}" not found in PACKS_DIR`);
     }
     const prev = this.state.status === 'ok' ? this.state.packs : new Map<string, PackEntry>();
     const packs = new Map<string, PackEntry>();
@@ -319,7 +331,7 @@ export class PacksService {
 
     const isCurrent = id === this.current;
     const key = await changeKey(level);
-    if (prev && !isCurrent && prev.changeKey === key) return prev;
+    if (prev && !isCurrent && !prev.detail.summary.current && prev.changeKey === key) return prev;
 
     const names = readNameMaps(
       await readText(join(root, 'usercache.json')),
@@ -339,9 +351,13 @@ export class PacksService {
       (e) => !e.isDirectory() && e.name.endsWith('.jar'),
     ).length;
     const logs = (await entries(join(root, 'logs'))).map((e) => e.name);
-    const dated =
-      periodFromLogs(logs, this.tz) ??
-      (mtimes.length > 0 ? { start: Math.min(...mtimes), end: Math.max(...mtimes) } : null);
+    let dated: { start: number; end: number } | null = periodFromLogs(logs, this.tz);
+    if (dated && logs.includes('latest.log')) {
+      // mtime only: the log itself is never read.
+      const st = await lstat(join(root, 'logs', 'latest.log')).catch(() => null);
+      if (st?.isFile()) dated = { start: dated.start, end: Math.max(dated.end, st.mtimeMs) };
+    }
+    dated ??= mtimes.length > 0 ? { start: Math.min(...mtimes), end: Math.max(...mtimes) } : null;
     const period = dated && { start: dated.start, end: isCurrent ? null : dated.end };
 
     const now = this.now();

@@ -6,6 +6,23 @@ import { PacksAllSchema, PackDetailSchema, PacksListSchema, zonedToUtc } from '@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { PacksService } from '../../src/packs/service.js';
 
+// Lets a test make `readdir` of the packs dir fail once; everything else passes through.
+const failReaddir = vi.hoisted(() => ({ code: null as string | null, dir: '' }));
+vi.mock('node:fs/promises', async (orig) => {
+  const real = await orig<typeof import('node:fs/promises')>();
+  return {
+    ...real,
+    readdir: ((path: string, ...rest: unknown[]) => {
+      if (failReaddir.code && path === failReaddir.dir) {
+        const err = Object.assign(new Error('boom'), { code: failReaddir.code });
+        failReaddir.code = null;
+        return Promise.reject(err);
+      }
+      return (real.readdir as (...a: unknown[]) => unknown)(path, ...rest);
+    }) as typeof real.readdir,
+  };
+});
+
 const FIXTURES = fileURLToPath(new URL('../fixtures/packs', import.meta.url));
 const U1 = '00000000-0000-0000-0000-000000000001';
 const U2 = '00000000-0000-0000-0000-000000000002';
@@ -335,5 +352,101 @@ describe('PacksService refresh', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+});
+
+describe('PacksService robustness and period end', () => {
+  const lastLog = (pack: string) => join(root, pack, 'logs', 'latest.log');
+
+  it('extends the end of a non-current pack to the mtime of latest.log', async () => {
+    const latest = Date.UTC(2026, 11, 20, 12, 0, 0) / 1000;
+    await writeFile(lastLog('pack-alpha'), 'never read');
+    await utimes(lastLog('pack-alpha'), latest, latest);
+    const s = service({ current: 'pack-beta' });
+    await s.refresh();
+    const p = s.detail('pack-alpha')!.summary.period!;
+    expect(p.start).toBe(Date.UTC(2026, 9, 26));
+    expect(p.end).toBe(latest * 1000);
+  });
+
+  it('keeps the end of the last dated log when latest.log is older or absent', async () => {
+    const endOfDay = Date.UTC(2026, 9, 27) - 1;
+    const s = service({ current: 'pack-beta' });
+    await s.refresh();
+    expect(s.detail('pack-alpha')!.summary.period!.end).toBe(endOfDay);
+    await writeFile(lastLog('pack-alpha'), '');
+    await utimes(lastLog('pack-alpha'), 1_000_000_000, 1_000_000_000);
+    await s.refresh();
+    expect(s.detail('pack-alpha')!.summary.period!.end).toBe(endOfDay);
+  });
+
+  it('keeps end null for the current pack even with latest.log', async () => {
+    await writeFile(lastLog('pack-alpha'), '');
+    const s = service();
+    await s.refresh();
+    expect(s.detail('pack-alpha')!.summary.period!.end).toBeNull();
+  });
+
+  it('keeps the previous data on a transient error reading the packs dir', async () => {
+    const s = service();
+    await s.refresh();
+    const before = s.list();
+    failReaddir.dir = root;
+    failReaddir.code = 'EACCES';
+    await s.refresh();
+    expect(s.list()).toEqual(before);
+    expect(warn).toHaveBeenCalledTimes(1);
+    await s.refresh();
+    expect(s.list()).toEqual(before);
+  });
+
+  it('reports not_configured on a transient error when nothing was loaded yet', async () => {
+    const s = service();
+    failReaddir.dir = root;
+    failReaddir.code = 'EIO';
+    await s.refresh();
+    expect(s.list()).toEqual({ status: 'not_configured' });
+    expect(warn).toHaveBeenCalledTimes(1);
+  });
+
+  it('turns ENOENT after a good scan into not_configured, without a warning', async () => {
+    const s = service();
+    await s.refresh();
+    failReaddir.dir = root;
+    failReaddir.code = 'ENOENT';
+    await s.refresh();
+    expect(s.list()).toEqual({ status: 'not_configured' });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('warns once per scan when MC_PACK matches no folder', async () => {
+    const s = service({ current: 'pack-missing' });
+    await s.refresh();
+    expect(warn).toHaveBeenCalledTimes(1);
+    expect(warn.mock.calls[0]![1]).toBe('MC_PACK "pack-missing" not found in PACKS_DIR');
+    const list = s.list();
+    if (list.status !== 'ok') throw new Error('expected ok');
+    expect(list.current).toBeNull();
+    await s.refresh();
+    expect(warn).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not warn about MC_PACK when it exists or is unset', async () => {
+    await service().refresh();
+    await service({ current: null }).refresh();
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it('handles a pack folder named like an Object.prototype member', async () => {
+    await cp(join(root, 'pack-beta'), join(root, 'constructor'), { recursive: true });
+    const s = service();
+    await s.refresh();
+    const all = s.all();
+    if (all.status !== 'ok') throw new Error('expected ok');
+    expect(PacksAllSchema.safeParse(all).success).toBe(true);
+    const e = all.hallOfFame.find((x) => x.hours['constructor'] !== undefined)!;
+    expect(Object.hasOwn(e.hours, 'constructor')).toBe(true);
+    expect(e.hours['constructor']).toBeGreaterThan(0);
+    expect(e.hours['pack-beta']).toBeGreaterThan(0);
   });
 });
