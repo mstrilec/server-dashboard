@@ -35,9 +35,9 @@ function RequireAuth({ children }: { children: ReactNode }) {
     }
     return (
       <main className="mx-auto flex min-h-dvh max-w-[360px] flex-col justify-center gap-4 px-6">
-        <p>{me.error.message}. Перевір, чи працює панель на сервері.</p>
+        <p>{me.error.message}. Check that the panel is running on the server.</p>
         <Button className="self-start" onClick={() => void me.refetch()}>
-          Спробувати ще раз
+          Try again
         </Button>
       </main>
     );

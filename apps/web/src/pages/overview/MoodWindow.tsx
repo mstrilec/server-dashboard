@@ -8,7 +8,7 @@ export function MoodWindow({ index, className }: { index?: number; className?: s
     <Window index={index} className={className}>
       <div className="flex items-center gap-4">
         <PixelSprite mood={mood} scale={5} label={caption} />
-        <p className="text-[13px] text-tx">Настрій: {caption}</p>
+        <p className="text-[13px] text-tx">Mood: {caption}</p>
       </div>
     </Window>
   );

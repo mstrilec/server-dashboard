@@ -20,7 +20,7 @@ export function LoadWindow({
   const scale = Math.max(1, cores ?? 1) * 100;
 
   return (
-    <Window title="хто їсть ресурси" index={index}>
+    <Window title="who eats resources" index={index}>
       <ul className="flex flex-col gap-2.5">
         {running.map((c) => (
           <li
@@ -43,7 +43,7 @@ export function LoadWindow({
                 <Bar
                   value={maxMem > 0 ? (c.memoryBytes ?? 0) / maxMem : 0}
                   tone="ok"
-                  label="пам'ять"
+                  label="memory"
                 />
               </div>
               <span className="w-16 text-right text-[12px] text-sub tabular-nums">

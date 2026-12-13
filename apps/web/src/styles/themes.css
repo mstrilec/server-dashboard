@@ -8,7 +8,7 @@
   --line: #585b70;
   --tx: #cdd6f4;
   --sub: #a6adc8;
-  --mut: #6f7389; /* підібрано під контраст 3:1 */
+  --mut: #6f7389; /* tuned for 3:1 contrast */
   --ac: #cba6f7;
   --ac2: #f5c2e7;
   --ok: #a6e3a1;
@@ -46,7 +46,7 @@
   --line: #414868;
   --tx: #c0caf5;
   --sub: #a9b1d6;
-  --mut: #606a99; /* підібрано під контраст 3:1 */
+  --mut: #606a99; /* tuned for 3:1 contrast */
   --ac: #7aa2f7;
   --ac2: #bb9af7;
   --ok: #9ece6a;
@@ -103,7 +103,7 @@
   --line: #acb0be;
   --tx: #4c4f69;
   --sub: #5c5f77;
-  --mut: #7d8195; /* підібрано під контраст 3:1 */
+  --mut: #7d8195; /* tuned for 3:1 contrast */
   --ac: #8839ef;
   --ac2: #ea76cb;
   --ok: #40a02b;

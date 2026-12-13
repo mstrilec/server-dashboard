@@ -21,7 +21,7 @@ export function Login() {
     e.preventDefault();
     if (pending) return;
     if (!password) {
-      setError('Введи пароль');
+      setError('Enter the password');
       return;
     }
     setPending(true);
@@ -34,7 +34,7 @@ export function Login() {
     } catch (err) {
       setPending(false);
       setPassword('');
-      if (err instanceof ApiRequestError && err.status === 401) setError('Неправильний пароль');
+      if (err instanceof ApiRequestError && err.status === 401) setError('Wrong password');
       else setError(err instanceof Error ? err.message : String(err));
     }
   };
@@ -60,7 +60,7 @@ export function Login() {
             id={fieldId}
             type="password"
             name="password"
-            aria-label="Пароль"
+            aria-label="Password"
             autoComplete="current-password"
             autoFocus
             required
@@ -73,7 +73,7 @@ export function Login() {
             {error && <span role="alert">{error}</span>}
           </p>
           <Button type="submit" variant="primary" disabled={pending} className="mt-3 self-start">
-            {pending ? 'Входжу…' : 'Увійти'}
+            {pending ? 'Logging in…' : 'Log in'}
           </Button>
         </form>
       </Window>

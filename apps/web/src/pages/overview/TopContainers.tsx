@@ -28,12 +28,12 @@ export function TopContainers({
     <Window
       title={
         <>
-          ~/контейнери <span className="text-mut">· за cpu</span>
+          ~/containers <span className="text-mut">· by cpu</span>
         </>
       }
       actions={
         <Link to="/containers" className="text-[12px] text-ac hover:underline">
-          усі контейнери
+          all containers
         </Link>
       }
       index={index}

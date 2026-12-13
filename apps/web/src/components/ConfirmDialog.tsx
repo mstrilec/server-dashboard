@@ -32,7 +32,7 @@ export function ConfirmDialog({
   title,
   description,
   confirmLabel,
-  cancelLabel = 'Скасувати',
+  cancelLabel = 'Cancel',
   tone = 'default',
   onConfirm,
   children,

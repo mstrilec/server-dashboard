@@ -9,7 +9,11 @@ const GB = 1024 ** 3;
 const REFRESH_MS = 60_000;
 
 const time = (at: number) =>
-  new Date(at).toLocaleTimeString('uk-UA', { hour: '2-digit', minute: '2-digit' });
+  new Date(at).toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hourCycle: 'h23',
+  });
 
 const AXIS_TICK = { fill: 'var(--mut)', fontSize: 11 };
 
@@ -100,7 +104,7 @@ function Chart({ series }: { series: Series }) {
           />
         </LineChart>
       ) : (
-        <p className="flex h-[120px] items-center text-[13px] text-mut">датчик не дає даних</p>
+        <p className="flex h-[120px] items-center text-[13px] text-mut">sensor reports no data</p>
       )}
     </figure>
   );
@@ -128,12 +132,10 @@ export function HistoryCharts({
     body = null;
   } else if (history.isError) {
     body = (
-      <p className="text-[13px] text-mut">
-        {history.error.message}. Історію не вдалося завантажити.
-      </p>
+      <p className="text-[13px] text-mut">{history.error.message}. Could not load the history.</p>
     );
   } else if (points.length < 2) {
-    body = <p className="text-[13px] text-mut">Історія з'явиться за кілька хвилин</p>;
+    body = <p className="text-[13px] text-mut">History will appear in a few minutes</p>;
   } else {
     const series: Series[] = [
       {
@@ -144,14 +146,14 @@ export function HistoryCharts({
         domain: [0, 100],
       },
       {
-        label: "пам'ять",
+        label: 'memory',
         unit: 'GB',
         rows: points.map((p) => ({ at: p.at, value: p.memUsedBytes / GB })),
         format: (v) => String(v < 10 ? Number(v.toFixed(1)) : Math.round(v)),
         domain: [0, memoryTotalBytes ? Math.ceil(memoryTotalBytes / GB) : 'auto'],
       },
       {
-        label: 'температура',
+        label: 'temperature',
         unit: '°C',
         rows: points.map((p) => ({ at: p.at, value: p.tempC })),
         format: (v) => String(Math.round(v)),
@@ -168,7 +170,7 @@ export function HistoryCharts({
   }
 
   return (
-    <Window title="за 24 години" index={index} className={className}>
+    <Window title="last 24 hours" index={index} className={className}>
       {body}
     </Window>
   );

@@ -82,7 +82,7 @@ describe('Sky', () => {
 
   it('says the server is off', () => {
     const { container } = render(<Sky world={world({ available: false })} />);
-    expect(screen.getByText('сервер вимкнено')).toBeInTheDocument();
+    expect(screen.getByText('server is off')).toBeInTheDocument();
     expect(container.querySelector('[data-body]')).toBeNull();
   });
 

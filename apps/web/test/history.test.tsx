@@ -82,12 +82,12 @@ beforeEach(() => {
 
 describe('formatDuration', () => {
   it('shows hours and floored minutes, hours omitted when zero', () => {
-    expect(formatDuration(51600)).toBe('14 г 20 хв');
-    expect(formatDuration(45 * 60 + 59)).toBe('45 хв');
-    expect(formatDuration(0)).toBe('0 хв');
-    expect(formatDuration(59)).toBe('0 хв');
-    expect(formatDuration(3 * 3600)).toBe('3 г');
-    expect(formatDuration(3 * 3600 + 20 * 60)).toBe('3 г 20 хв');
+    expect(formatDuration(51600)).toBe('14 h 20 min');
+    expect(formatDuration(45 * 60 + 59)).toBe('45 min');
+    expect(formatDuration(0)).toBe('0 min');
+    expect(formatDuration(59)).toBe('0 min');
+    expect(formatDuration(3 * 3600)).toBe('3 h');
+    expect(formatDuration(3 * 3600 + 20 * 60)).toBe('3 h 20 min');
   });
 });
 
@@ -111,7 +111,7 @@ describe('eventText', () => {
 
   it('decodes every nightly restart outcome and never throws on junk', () => {
     const restart = (text: string | null) => eventText(event(1, at, 'restart', null, text));
-    expect(restart('ok 180')).toBe('нічний перезапуск: готово за 3 хв');
+    expect(restart('ok 180')).toBe('нічний перезапуск: готово за 3 min');
     expect(restart('cancelled_save')).toBe('нічний перезапуск: скасовано: світ не зберігся');
     expect(restart('skipped_stopped')).toBe('нічний перезапуск: пропущено: сервер вимкнений');
     expect(restart('cancelled_manual')).toBe('нічний перезапуск: скасовано вручну');
@@ -232,8 +232,8 @@ describe('PlayerHours', () => {
     const onPlayer = vi.fn();
     renderWithProviders(<PlayerHours onPlayer={onPlayer} />);
     const leader = await screen.findByRole('button', { name: 'ded_control' });
-    expect(screen.getByText('14 г 20 хв')).toBeInTheDocument();
-    expect(screen.getByText('1 г')).toBeInTheDocument();
+    expect(screen.getByText('14 h 20 min')).toBeInTheDocument();
+    expect(screen.getByText('1 h')).toBeInTheDocument();
     const rows = screen.getAllByRole('listitem');
     expect(rows[0]).toHaveTextContent('ded_control');
     expect(calls(fetchMock, '/api/history/players')[0]!.searchParams.get('range')).toBe('week');
@@ -360,10 +360,10 @@ describe('PlayerCard', () => {
     mockApi({ '/api/history/players/ded_control': detail });
     renderWithProviders(<PlayerCard nick="ded_control" tz={TZ} onClose={() => {}} />);
     const dialog = await screen.findByRole('dialog', { name: 'ded_control' });
-    expect(await within(dialog).findByText('14 г 20 хв')).toBeInTheDocument();
-    expect(within(dialog).getByText('10 гру 2026, 23:40')).toBeInTheDocument();
-    expect(within(dialog).getByText('10 гру 21:00–у грі')).toBeInTheDocument();
-    expect(within(dialog).getByText('9 гру 18:30–20:15')).toBeInTheDocument();
+    expect(await within(dialog).findByText('14 h 20 min')).toBeInTheDocument();
+    expect(within(dialog).getByText('Thu 10 Dec 23:40')).toBeInTheDocument();
+    expect(within(dialog).getByText('10 Dec 21:00–у грі')).toBeInTheDocument();
+    expect(within(dialog).getByText('9 Dec 18:30–20:15')).toBeInTheDocument();
     const titles = within(dialog)
       .getAllByTestId('advancement')
       .map((li) => li.textContent);
@@ -395,7 +395,7 @@ describe('HistoryPage', () => {
     });
     renderWithProviders(<HistoryPage />);
 
-    const cell = await screen.findByRole('button', { name: '10 гру: 3 г 20 хв' });
+    const cell = await screen.findByRole('button', { name: '10 Dec: 3 h 20 min' });
     expect(cell).toHaveAttribute('aria-pressed', 'false');
     await userEvent.click(cell);
     expect(cell).toHaveAttribute('aria-pressed', 'true');
@@ -412,7 +412,7 @@ describe('HistoryPage', () => {
       expect(feed.at(-1)!.searchParams.get('since')).toBe(String(kyiv(10, 0, 0)));
       expect(feed.at(-1)!.searchParams.get('before')).toBe(String(kyiv(11, 0, 0)));
     });
-    expect(screen.getAllByRole('button', { name: /день: 10 гру/ })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /день: 10 Dec/ })).toHaveLength(2);
 
     // A second click clears the filter.
     await userEvent.click(cell);
@@ -420,7 +420,7 @@ describe('HistoryPage', () => {
     await waitFor(() =>
       expect(calls(fetchMock, '/api/history/chat').at(-1)!.searchParams.get('day')).toBeNull(),
     );
-    expect(screen.queryByRole('button', { name: /день: 10 гру/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /день: 10 Dec/ })).not.toBeInTheDocument();
   });
 
   it('stacks the two columns independently from 1024 px, in phone order below', async () => {

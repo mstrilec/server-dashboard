@@ -244,7 +244,7 @@ export function useChannel<T>(channel: Channel): T | undefined {
   return useSyncExternalStore(subscribe, () => client.peek<T>(channel));
 }
 
-/** The server's error about one channel (e.g. «Контейнер не знайдено» for a logs channel). */
+/** The server's error about one channel (e.g. «Container not found» for a logs channel). */
 export function useChannelError(channel: Channel | null): string | null {
   const client = useSocketClient();
   const subscribe = useCallback(

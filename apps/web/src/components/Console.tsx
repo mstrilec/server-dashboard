@@ -211,7 +211,7 @@ function readTokens(): { palette: ConsolePalette; theme: ITheme } {
 export function Console({
   lines,
   className,
-  label = 'Консоль',
+  label = 'Console',
   follow = true,
   highlight = '',
 }: {

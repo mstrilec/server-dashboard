@@ -134,56 +134,56 @@ describe('groupContainers', () => {
 describe('ContainersPage', () => {
   const page = <ContainersPage />;
 
-  it('shows one window per project, «інші» last, with the running count', () => {
+  it('shows one window per project, «other» last, with the running count', () => {
     mockApi();
     setup(page, '/containers');
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent);
-    expect(headings).toEqual(['хто їсть ресурси', 'alpha', 'pokedrop', 'інші']);
+    expect(headings).toEqual(['who eats resources', 'alpha', 'pokedrop', 'other']);
     const pokedrop = screen.getByRole('region', { name: 'pokedrop' });
     expect(pokedrop).toHaveClass('glass-window');
-    expect(within(pokedrop).getByText('2 з 3')).toBeInTheDocument();
-    expect(within(screen.getByRole('region', { name: 'інші' })).getByText('zabbix')).toBeVisible();
+    expect(within(pokedrop).getByText('2 of 3')).toBeInTheDocument();
+    expect(within(screen.getByRole('region', { name: 'other' })).getByText('zabbix')).toBeVisible();
     expect(within(pokedrop).getByText('Exited (0) 2 days ago')).toBeInTheDocument();
     expect(within(pokedrop).getByText('1.5 GB')).toBeInTheDocument();
   });
 
-  it('has no «Зупинити» for a protected container, but keeps «Перезапустити»', () => {
+  it('has no «Stop» for a protected container, but keeps «Restart»', () => {
     mockApi();
     setup(page, '/containers');
     const db = screen.getByText('db').closest('li')!;
-    expect(within(db).queryByRole('button', { name: 'Зупинити' })).not.toBeInTheDocument();
-    expect(within(db).getByRole('button', { name: 'Перезапустити' })).toBeEnabled();
+    expect(within(db).queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
+    expect(within(db).getByRole('button', { name: 'Restart' })).toBeEnabled();
     const web = screen.getByText('web').closest('li')!;
-    expect(within(web).getByRole('button', { name: 'Зупинити' })).toBeInTheDocument();
+    expect(within(web).getByRole('button', { name: 'Stop' })).toBeInTheDocument();
   });
 
-  it('shows «Запустити» instead of «Зупинити» for a stopped container', async () => {
+  it('shows «Start» instead of «Stop» for a stopped container', async () => {
     const fetchMock = mockApi();
     setup(page, '/containers');
     const worker = screen.getByText('worker').closest('li')!;
-    expect(within(worker).queryByRole('button', { name: 'Зупинити' })).not.toBeInTheDocument();
-    await userEvent.click(within(worker).getByRole('button', { name: 'Запустити' }));
+    expect(within(worker).queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
+    await userEvent.click(within(worker).getByRole('button', { name: 'Start' }));
     expect(posts(fetchMock)).toEqual(['/api/containers/w2/start']);
-    expect(await screen.findByText('Запускається…')).toBeInTheDocument();
+    expect(await screen.findByText('Starting…')).toBeInTheDocument();
   });
 
-  it('does not send «Зупинити» until it is confirmed', async () => {
+  it('does not send «Stop» until it is confirmed', async () => {
     const fetchMock = mockApi();
     setup(page, '/containers');
     const web = screen.getByText('web').closest('li')!;
-    await userEvent.click(within(web).getByRole('button', { name: 'Зупинити' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Зупинити web?' });
+    await userEvent.click(within(web).getByRole('button', { name: 'Stop' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Stop web?' });
     expect(posts(fetchMock)).toEqual([]);
 
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Скасувати' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Cancel' }));
     expect(posts(fetchMock)).toEqual([]);
 
-    await userEvent.click(within(web).getByRole('button', { name: 'Зупинити' }));
+    await userEvent.click(within(web).getByRole('button', { name: 'Stop' }));
     await userEvent.click(
-      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Зупинити' }),
+      within(await screen.findByRole('dialog')).getByRole('button', { name: 'Stop' }),
     );
     expect(posts(fetchMock)).toEqual(['/api/containers/w1/stop']);
-    expect(await screen.findByText('Зупинено')).toBeInTheDocument();
+    expect(await screen.findByText('Stopped')).toBeInTheDocument();
   });
 
   it('restarts without asking, disables the row meanwhile and says it is under way', async () => {
@@ -196,31 +196,31 @@ describe('ContainersPage', () => {
     vi.stubGlobal('fetch', fetchMock);
     setup(page, '/containers');
     const web = screen.getByText('web').closest('li')!;
-    await userEvent.click(within(web).getByRole('button', { name: 'Перезапустити' }));
+    await userEvent.click(within(web).getByRole('button', { name: 'Restart' }));
     expect(fetchMock.mock.calls.filter(([u]) => String(u).includes('/restart'))).toHaveLength(1);
-    expect(within(web).getByRole('button', { name: 'Перезапустити' })).toBeDisabled();
-    expect(within(web).getByRole('button', { name: 'Зупинити' })).toBeDisabled();
+    expect(within(web).getByRole('button', { name: 'Restart' })).toBeDisabled();
+    expect(within(web).getByRole('button', { name: 'Stop' })).toBeDisabled();
     const other = screen.getByText('api').closest('li')!;
-    expect(within(other).getByRole('button', { name: 'Перезапустити' })).toBeEnabled();
+    expect(within(other).getByRole('button', { name: 'Restart' })).toBeEnabled();
     release();
-    expect(await screen.findByText('Перезапускається…')).toBeInTheDocument();
-    expect(within(web).getByRole('button', { name: 'Перезапустити' })).toBeEnabled();
+    expect(await screen.findByText('Restarting…')).toBeInTheDocument();
+    expect(within(web).getByRole('button', { name: 'Restart' })).toBeEnabled();
   });
 
   it("shows the API's message when an action fails", async () => {
-    mockApi(() => jsonResponse(404, { error: 'not_found', message: 'Контейнер не знайдено' }));
+    mockApi(() => jsonResponse(404, { error: 'not_found', message: 'Container not found' }));
     setup(page, '/containers');
     const web = screen.getByText('web').closest('li')!;
-    await userEvent.click(within(web).getByRole('button', { name: 'Перезапустити' }));
-    expect(await screen.findByText('Контейнер не знайдено')).toBeInTheDocument();
-    expect(within(web).getByRole('button', { name: 'Перезапустити' })).toBeEnabled();
+    await userEvent.click(within(web).getByRole('button', { name: 'Restart' }));
+    expect(await screen.findByText('Container not found')).toBeInTheDocument();
+    expect(within(web).getByRole('button', { name: 'Restart' })).toBeEnabled();
   });
 
-  it('links «Логи» to the container’s log', () => {
+  it('links «Logs» to the container’s log', () => {
     mockApi();
     setup(page, '/containers');
     const web = screen.getByText('web').closest('li')!;
-    expect(within(web).getByRole('link', { name: 'Логи' })).toHaveAttribute('href', '/logs/w1');
+    expect(within(web).getByRole('link', { name: 'Logs' })).toHaveAttribute('href', '/logs/w1');
   });
 
   it('says Docker is unreachable instead of loading forever, and recovers', () => {
@@ -228,7 +228,7 @@ describe('ContainersPage', () => {
     const { socket } = setup(page, '/containers', null);
     act(() => socket.receive(DOCKER_DOWN));
     expect(screen.getByRole('alert')).toHaveTextContent(DOCKER_DOWN.message);
-    expect(screen.queryByText('Завантажую контейнери…')).not.toBeInTheDocument();
+    expect(screen.queryByText('Loading containers…')).not.toBeInTheDocument();
     act(() => socket.receive({ type: 'containers', data: LIST }));
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
     expect(screen.getAllByRole('heading', { level: 2 })).toHaveLength(4);
@@ -262,13 +262,15 @@ describe('ContainersPage', () => {
     mockApi((url) => (url === '/api/containers/history' ? jsonResponse(200, series) : undefined));
     setup(page, '/containers');
     const web = screen.getByText('web').closest('li')!;
-    expect(await within(web).findByRole('img', { name: 'web: cpu за 24 год' })).toBeInTheDocument();
-    expect(within(web).getByRole('img', { name: "web: пам'ять за 24 год" })).toBeInTheDocument();
+    expect(
+      await within(web).findByRole('img', { name: 'web: cpu, last 24 h' }),
+    ).toBeInTheDocument();
+    expect(within(web).getByRole('img', { name: 'web: memory, last 24 h' })).toBeInTheDocument();
     const api = screen.getByText('api').closest('li')!;
     expect(within(api).queryByRole('img')).not.toBeInTheDocument();
   });
 
-  it('«хто їсть ресурси» lists running containers by cpu, biggest first', () => {
+  it('«who eats resources» lists running containers by cpu, biggest first', () => {
     mockApi();
     const { socket } = setup(
       page,
@@ -286,7 +288,7 @@ describe('ContainersPage', () => {
         data: { cpu: { percent: 1, model: 'x', cores: 4 } } as MetricsSnapshot,
       }),
     );
-    const win = screen.getByRole('region', { name: 'хто їсть ресурси' });
+    const win = screen.getByRole('region', { name: 'who eats resources' });
     const rows = within(win).getAllByRole('listitem');
     expect(rows.map((r) => r.querySelector('[data-name]')?.textContent)).toEqual([
       'alpha/api',
@@ -307,9 +309,9 @@ describe('ContainersPage', () => {
   it('says so while loading and when there are none', () => {
     mockApi();
     const { socket } = setup(page, '/containers', null);
-    expect(screen.getByText('Завантажую контейнери…')).toBeInTheDocument();
+    expect(screen.getByText('Loading containers…')).toBeInTheDocument();
     act(() => socket.receive({ type: 'containers', data: [] }));
-    expect(screen.getByText(/Контейнерів немає/)).toBeInTheDocument();
+    expect(screen.getByText(/No containers/)).toBeInTheDocument();
   });
 });
 
@@ -333,21 +335,21 @@ describe('LogsPage', () => {
   it('lists every container in the select, grouped by project', () => {
     mockApi();
     setup(logsRoutes, '/logs');
-    const select = screen.getByRole('combobox', { name: 'Контейнер' });
+    const select = screen.getByRole('combobox', { name: 'Container' });
     const groups = [...select.querySelectorAll('optgroup')].map((g) => g.label);
-    expect(groups).toEqual(['alpha', 'pokedrop', 'інші']);
+    expect(groups).toEqual(['alpha', 'pokedrop', 'other']);
     expect(
       within(select)
         .getAllByRole('option')
         .map((o) => o.textContent),
-    ).toEqual(['Обери контейнер', 'api', 'db', 'web', 'worker', 'zabbix']);
-    expect(screen.getByText(/Обери контейнер, щоб/)).toBeInTheDocument();
+    ).toEqual(['Choose a container', 'api', 'db', 'web', 'worker', 'zabbix']);
+    expect(screen.getByText(/Choose a container to/)).toBeInTheDocument();
   });
 
   it('selecting a container navigates to its log', async () => {
     mockApi();
     setup(logsRoutes, '/logs');
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Контейнер' }), 'w1');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Container' }), 'w1');
     expect(screen.getByTestId('where')).toHaveTextContent('/logs/w1');
   });
 
@@ -355,24 +357,24 @@ describe('LogsPage', () => {
     mockApi();
     const { socket } = setup(logsRoutes, '/logs/w1');
     expect(socket.sent).toContainEqual({ type: 'subscribe', channel: 'logs:w1' });
-    expect(screen.getByRole('combobox', { name: 'Контейнер' })).toHaveValue('w1');
+    expect(screen.getByRole('combobox', { name: 'Container' })).toHaveValue('w1');
     act(() => socket.receive({ type: 'log', containerId: 'w1', lines: lines('hello', 'world') }));
     expect(out()).toBe('hello\r\nworld');
   });
 
-  it('says «Контейнер не знайдено» for an unknown id and keeps the select usable', async () => {
+  it('says «Container not found» for an unknown id and keeps the select usable', async () => {
     mockApi();
     const { socket } = setup(logsRoutes, '/logs/ghost');
-    expect(screen.getByRole('alert')).toHaveTextContent('Контейнер не знайдено');
+    expect(screen.getByRole('alert')).toHaveTextContent('Container not found');
     expect(socket.sent).not.toContainEqual({ type: 'subscribe', channel: 'logs:ghost' });
-    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Контейнер' }), 'a1');
+    await userEvent.selectOptions(screen.getByRole('combobox', { name: 'Container' }), 'a1');
     expect(screen.getByTestId('where')).toHaveTextContent('/logs/a1');
   });
 
   it('does not call an id unknown before the container list has loaded', () => {
     mockApi();
     setup(logsRoutes, '/logs/w1', null);
-    expect(screen.queryByText('Контейнер не знайдено')).not.toBeInTheDocument();
+    expect(screen.queryByText('Container not found')).not.toBeInTheDocument();
   });
 
   it('says Docker is unreachable when the container list cannot be loaded', () => {
@@ -386,9 +388,9 @@ describe('LogsPage', () => {
     mockApi();
     const { socket } = setup(logsRoutes, '/logs/w1');
     act(() =>
-      socket.receive({ type: 'error', message: 'Не вдалося отримати логи', channel: 'logs:w1' }),
+      socket.receive({ type: 'error', message: 'Could not fetch the logs', channel: 'logs:w1' }),
     );
-    expect(screen.getByRole('alert')).toHaveTextContent('Не вдалося отримати логи');
+    expect(screen.getByRole('alert')).toHaveTextContent('Could not fetch the logs');
   });
 
   it('search keeps only the lines with a match, ignoring case, and counts them', async () => {
@@ -401,8 +403,8 @@ describe('LogsPage', () => {
         lines: lines('start ok', 'ERROR: boom', 'idle', 'an error again'),
       }),
     );
-    await userEvent.type(screen.getByRole('textbox', { name: 'Пошук у журналі' }), 'error');
-    expect(screen.getByText('Збігів: 2')).toBeInTheDocument();
+    await userEvent.type(screen.getByRole('textbox', { name: 'Search the log' }), 'error');
+    expect(screen.getByText('Matches: 2')).toBeInTheDocument();
     expect(out()).not.toContain('start ok');
     expect(out()).not.toContain('idle');
     expect(out()).toContain('ERROR');
@@ -422,34 +424,34 @@ describe('LogsPage', () => {
       }),
     );
     const live = out();
-    const search = screen.getByRole('textbox', { name: 'Пошук у журналі' });
+    const search = screen.getByRole('textbox', { name: 'Search the log' });
     await userEvent.type(search, 'boom');
     expect(out()).not.toContain('start ok');
     await userEvent.clear(search);
     expect(out()).toBe(live);
     // ERROR in --bad (catppuccin #f38ba8)
     expect(live).toContain('\x1b[38;2;243;139;168m');
-    expect(screen.queryByText(/Збігів/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Matches/)).not.toBeInTheDocument();
   });
 
-  it('pause freezes the view, counts new lines, and «Продовжити» catches up', async () => {
+  it('pause freezes the view, counts new lines, and «Resume» catches up', async () => {
     mockApi();
     const { socket } = setup(logsRoutes, '/logs/w1');
     act(() => socket.receive({ type: 'log', containerId: 'w1', lines: lines('one') }));
-    await userEvent.click(screen.getByRole('button', { name: 'Пауза' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Pause' }));
     const scrolls = terminals[0]!.scrolls;
-    expect(screen.getByText('Нові рядки: 0')).toBeInTheDocument();
+    expect(screen.getByText('New lines: 0')).toBeInTheDocument();
 
     act(() => socket.receive({ type: 'log', containerId: 'w1', lines: lines('two', 'three') }));
-    expect(screen.getByText('Нові рядки: 2')).toBeInTheDocument();
+    expect(screen.getByText('New lines: 2')).toBeInTheDocument();
     expect(out()).toBe('one');
     expect(terminals[0]!.scrolls).toBe(scrolls);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Продовжити' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Resume' }));
     expect(out()).toBe('one\r\ntwo\r\nthree');
     expect(terminals[0]!.scrolls).toBeGreaterThan(scrolls);
-    expect(screen.queryByText(/Нові рядки/)).not.toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Пауза' })).toBeInTheDocument();
+    expect(screen.queryByText(/New lines/)).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Pause' })).toBeInTheDocument();
   });
 });
 
@@ -507,15 +509,15 @@ describe('useChannelError', () => {
     act(() => sockets[0]!.open());
     expect(result.current).toBeNull();
     act(() =>
-      sockets[0]!.receive({ type: 'error', message: 'Контейнер не знайдено', channel: 'logs:x' }),
+      sockets[0]!.receive({ type: 'error', message: 'Container not found', channel: 'logs:x' }),
     );
-    expect(result.current).toBe('Контейнер не знайдено');
+    expect(result.current).toBe('Container not found');
     // an error about another channel is not ours
     vi.spyOn(console, 'warn').mockImplementation(() => {});
-    act(() => sockets[0]!.receive({ type: 'error', message: 'інше', channel: 'logs:y' }));
-    expect(result.current).toBe('Контейнер не знайдено');
+    act(() => sockets[0]!.receive({ type: 'error', message: 'other message', channel: 'logs:y' }));
+    expect(result.current).toBe('Container not found');
     act(() => sockets[0]!.drop());
-    expect(client.peekError('logs:x')).toBe('Контейнер не знайдено');
+    expect(client.peekError('logs:x')).toBe('Container not found');
     client.close();
   });
 

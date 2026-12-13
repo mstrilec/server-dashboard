@@ -10,7 +10,7 @@ function Harness({ initialOpen = false }: { initialOpen?: boolean }) {
   useThemePaletteHotkeys(setOpen);
   return (
     <>
-      <input aria-label="поле" />
+      <input aria-label="field" />
       <ThemePalette open={open} onOpenChange={setOpen} />
     </>
   );
@@ -24,7 +24,7 @@ beforeEach(() => {
 describe('ThemePalette', () => {
   it('filters themes by name', async () => {
     render(<Harness initialOpen />);
-    await userEvent.type(screen.getByPlaceholderText('тема…'), 'ro');
+    await userEvent.type(screen.getByPlaceholderText('theme…'), 'ro');
     expect(screen.getAllByRole('option').map((o) => o.textContent)).toEqual([
       expect.stringContaining('rosé pine'),
     ]);
@@ -63,7 +63,7 @@ describe('ThemePalette', () => {
 
   it('opens on Escape, but not while typing in an input', async () => {
     render(<Harness />);
-    await userEvent.click(screen.getByLabelText('поле'));
+    await userEvent.click(screen.getByLabelText('field'));
     await userEvent.keyboard('{Escape}');
     expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
     (document.activeElement as HTMLElement | null)?.blur();

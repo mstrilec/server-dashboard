@@ -33,29 +33,29 @@ describe('MoodWindow', () => {
 
   it('is calm before any snapshot', () => {
     setup();
-    expect(screen.getByText('Настрій: спокійний')).toBeInTheDocument();
-    expect(screen.getByRole('img', { name: 'спокійний' })).toBeInTheDocument();
+    expect(screen.getByText('Mood: calm')).toBeInTheDocument();
+    expect(screen.getByRole('img', { name: 'calm' })).toBeInTheDocument();
   });
 
   it('sweats on a hot average and stays until it cools under 60%', () => {
     const push = setup();
     push(snapshot(NOON, 80));
-    expect(screen.getByText('Настрій: пітніє: cpu 80%')).toBeInTheDocument();
+    expect(screen.getByText('Mood: sweating: cpu 80%')).toBeInTheDocument();
     push(snapshot(NOON + 5_000, 62)); // avg 71
-    expect(screen.getByText(/пітніє/)).toBeInTheDocument();
+    expect(screen.getByText(/sweating/)).toBeInTheDocument();
     push(snapshot(NOON + 60_000, 20)); // the old samples left the 30 s window
-    expect(screen.getByText('Настрій: спокійний')).toBeInTheDocument();
+    expect(screen.getByText('Mood: calm')).toBeInTheDocument();
   });
 
   it('names the temperature when that is the cause', () => {
     const push = setup();
     push(snapshot(NOON, 10, 82.4));
-    expect(screen.getByText('Настрій: пітніє: 82°C')).toBeInTheDocument();
+    expect(screen.getByText('Mood: sweating: 82°C')).toBeInTheDocument();
   });
 
   it('sleeps at night', () => {
     const push = setup();
     push(snapshot(Date.UTC(2026, 11, 10, 23, 30), 5));
-    expect(screen.getByText('Настрій: спить')).toBeInTheDocument();
+    expect(screen.getByText('Mood: sleeping')).toBeInTheDocument();
   });
 });

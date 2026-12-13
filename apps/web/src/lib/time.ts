@@ -15,28 +15,28 @@ export function safeTimeZone(tz: string | null | undefined): string {
   }
 }
 
-const WEEKDAYS = ['нд', 'пн', 'вт', 'ср', 'чт', 'пт', 'сб'] as const;
+const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 const MONTHS = [
-  'січ',
-  'лют',
-  'бер',
-  'кві',
-  'тра',
-  'чер',
-  'лип',
-  'сер',
-  'вер',
-  'жов',
-  'лис',
-  'гру',
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
 ] as const;
 
-/** 'чт, 10 гру  17:25' */
+/** 'Thu, 10 Dec 17:25' */
 export function formatBarClock(at: number, tz: string): string {
   const p = zonedParts(at, tz);
   const hh = String(p.hour).padStart(2, '0');
   const mm = String(p.minute).padStart(2, '0');
-  return `${WEEKDAYS[p.weekday]}, ${p.day} ${MONTHS[p.month - 1]}  ${hh}:${mm}`;
+  return `${WEEKDAYS[p.weekday]}, ${p.day} ${MONTHS[p.month - 1]} ${hh}:${mm}`;
 }
 
 /** Current epoch ms, refreshed every `intervalMs`. */
@@ -57,14 +57,14 @@ export function formatClock(at: number, tz: string): string {
   return `${pad2(p.hour)}:${pad2(p.minute)}`;
 }
 
-/** '2026-12-10' → '10 гру'. */
+/** '2026-12-10' → '10 Dec'. */
 export function formatDayShort(key: string): string {
   const [, m, d] = key.split('-').map(Number) as [number, number, number];
   return `${d} ${MONTHS[m - 1] ?? ''}`.trim();
 }
 
-/** '10 гру 2026, 17:25' in `tz`. */
+/** 'Thu 10 Dec 17:25' in `tz`. */
 export function formatDateTime(at: number, tz: string): string {
   const p = zonedParts(at, tz);
-  return `${p.day} ${MONTHS[p.month - 1]} ${p.year}, ${pad2(p.hour)}:${pad2(p.minute)}`;
+  return `${WEEKDAYS[p.weekday]} ${p.day} ${MONTHS[p.month - 1]} ${pad2(p.hour)}:${pad2(p.minute)}`;
 }

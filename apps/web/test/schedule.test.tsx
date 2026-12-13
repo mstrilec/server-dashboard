@@ -121,7 +121,7 @@ describe('ScheduleWindow', () => {
     });
     renderWithProviders(<ScheduleWindow />);
     expect(
-      await screen.findByText(/остання подія: нічний перезапуск: готово за 3 хв/),
+      await screen.findByText(/остання подія: нічний перезапуск: готово за 3 min/),
     ).toBeInTheDocument();
   });
 
@@ -143,23 +143,23 @@ describe('ScheduleWidget', () => {
       nextRunAt: Date.now() + 41_712_000,
     });
     renderWithProviders(<ScheduleWidget />);
-    expect(await screen.findByText('04:25 «через 5 хв»')).toBeInTheDocument();
-    expect(screen.getByText('04:29 «через 1 хв»')).toBeInTheDocument();
-    expect(screen.getByText('04:30 save-all → стоп → старт')).toBeInTheDocument();
+    expect(await screen.findByText('04:25 «in 5 min»')).toBeInTheDocument();
+    expect(screen.getByText('04:29 «in 1 min»')).toBeInTheDocument();
+    expect(screen.getByText('04:30 save-all → stop → start')).toBeInTheDocument();
     expect(screen.getByText(/^11:3[45]:\d\d$/)).toBeInTheDocument();
   });
 
   it('wraps the warning times over midnight', async () => {
     mockSchedule({ ...STATE, settings: { enabled: true, time: '00:03' } });
     renderWithProviders(<ScheduleWidget />);
-    expect(await screen.findByText('23:58 «через 5 хв»')).toBeInTheDocument();
-    expect(screen.getByText('00:02 «через 1 хв»')).toBeInTheDocument();
+    expect(await screen.findByText('23:58 «in 5 min»')).toBeInTheDocument();
+    expect(screen.getByText('00:02 «in 1 min»')).toBeInTheDocument();
   });
 
   it('says it is off', async () => {
     mockSchedule({ ...STATE, settings: { enabled: false, time: '05:00' }, nextRunAt: null });
     renderWithProviders(<ScheduleWidget />);
-    expect(await screen.findByText('вимкнено')).toBeInTheDocument();
+    expect(await screen.findByText('off')).toBeInTheDocument();
     expect(screen.queryByText(/save-all/)).not.toBeInTheDocument();
   });
 

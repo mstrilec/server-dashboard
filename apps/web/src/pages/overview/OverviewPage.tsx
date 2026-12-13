@@ -36,7 +36,7 @@ export function OverviewPage() {
 
   return (
     <div className="flex flex-col gap-4 px-4 py-4 lg:grid lg:grid-cols-12 lg:gap-[22px] lg:px-6 lg:py-6">
-      <h1 className="sr-only">Огляд</h1>
+      <h1 className="sr-only">Overview</h1>
       <HostWindow
         metrics={metrics}
         smart={smart.data}

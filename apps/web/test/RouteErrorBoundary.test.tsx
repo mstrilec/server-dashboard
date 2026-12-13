@@ -36,9 +36,9 @@ describe('RouteErrorBoundary', () => {
         <Boom error={chunkError()} />
       </RouteErrorBoundary>,
     );
-    expect(screen.getByText('Не вдалося завантажити сторінку')).toBeInTheDocument();
+    expect(screen.getByText('Could not load the page')).toBeInTheDocument();
     expect(reload).not.toHaveBeenCalled();
-    await userEvent.click(screen.getByRole('button', { name: 'Оновити сторінку' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Reload page' }));
     expect(reload).toHaveBeenCalledTimes(1);
   });
 
@@ -49,16 +49,16 @@ describe('RouteErrorBoundary', () => {
         <Boom error={new Error('boom')} />
       </RouteErrorBoundary>,
     );
-    expect(screen.getByText('Не вдалося завантажити сторінку')).toBeInTheDocument();
+    expect(screen.getByText('Could not load the page')).toBeInTheDocument();
     expect(reload).not.toHaveBeenCalled();
   });
 
   it('renders the page when nothing fails', () => {
     render(
       <RouteErrorBoundary reload={vi.fn()}>
-        <p>сторінка</p>
+        <p>page</p>
       </RouteErrorBoundary>,
     );
-    expect(screen.getByText('сторінка')).toBeInTheDocument();
+    expect(screen.getByText('page')).toBeInTheDocument();
   });
 });

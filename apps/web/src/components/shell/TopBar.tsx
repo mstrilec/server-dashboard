@@ -17,7 +17,7 @@ function Stats() {
   const connection = useConnection();
   const m = useChannel<MetricsSnapshot>('metrics');
   if (connection === 'reconnecting') {
-    return <span role="status">відновлюю з'єднання…</span>;
+    return <span role="status">reconnecting…</span>;
   }
   if (!m) return null;
   return (
@@ -56,7 +56,7 @@ export function TopBar({
       </Link>
       {wide ? (
         <>
-          <nav aria-label="Воркспейси" className="flex gap-1">
+          <nav aria-label="Workspaces" className="flex gap-1">
             {tabs.map((tab) => (
               <NavLink
                 key={tab.to}
@@ -91,7 +91,7 @@ export function TopBar({
         <div className="flex items-center gap-1">
           <button
             type="button"
-            aria-label="Теми"
+            aria-label="Themes"
             onClick={onOpenThemes}
             className="grid size-9 place-items-center rounded-md text-mut hover:text-tx"
           >
@@ -99,7 +99,7 @@ export function TopBar({
           </button>
           <button
             type="button"
-            aria-label="Вийти"
+            aria-label="Log out"
             disabled={pending}
             onClick={() => void logout()}
             className="grid size-9 place-items-center rounded-md text-mut hover:text-tx disabled:opacity-45"

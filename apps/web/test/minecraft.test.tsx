@@ -217,7 +217,7 @@ describe('MinecraftPage', () => {
     mockApi();
     renderPage(RUNNING);
     expect(screen.getByRole('heading', { name: 'all the mods 10' })).toBeInTheDocument();
-    expect(screen.getByText('Працює 3 год 12 хв')).toBeInTheDocument();
+    expect(screen.getByText('Працює 3 h 12 min')).toBeInTheDocument();
     const server = screen.getByRole('region', { name: 'all the mods 10' });
     expect(within(server).getByText('18.6')).toBeInTheDocument();
     expect(within(server).getByText('9.8 з 20 GB')).toBeInTheDocument();

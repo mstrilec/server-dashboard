@@ -3,9 +3,9 @@ import { StatusDot } from '../../components/glass/StatusDot';
 import { smartSummary } from '../../lib/smart';
 
 const HINTS = {
-  stale: 'звіт застарів, перевір: systemctl status strlts-smart.timer',
-  unconfigured: 'SMART не налаштовано: sudo bash ~/server-dashboard/deploy/smart/install.sh',
-  unreadable: 'звіт не читається',
+  stale: 'report is stale, check: systemctl status strlts-smart.timer',
+  unconfigured: 'SMART is not set up: sudo bash ~/server-dashboard/deploy/smart/install.sh',
+  unreadable: 'report is unreadable',
 } as const;
 
 function describe(smart: SmartReport): { tone: 'ok' | 'warn' | 'bad' | 'off'; text: string } {

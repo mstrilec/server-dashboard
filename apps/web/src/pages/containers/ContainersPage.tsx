@@ -33,9 +33,9 @@ const LINK_BUTTON =
 
 // Start and restart return before the service is up: say it is under way.
 const DONE: Record<ContainerAction, string> = {
-  start: 'Запускається…',
-  stop: 'Зупинено',
-  restart: 'Перезапускається…',
+  start: 'Starting…',
+  stop: 'Stopped',
+  restart: 'Restarting…',
 };
 
 const run = (id: string, action: ContainerAction) =>
@@ -76,7 +76,7 @@ function ContainerRow({
     <li className="grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 gap-y-1.5 rounded-md p-2 transition-colors duration-150 hover:bg-s0/60 md:grid-cols-[minmax(0,1fr)_minmax(0,160px)_56px_64px_80px_80px_272px] md:gap-y-0">
       <span className="flex min-w-0 items-center gap-2.5" title={c.name}>
         <StatusDot tone={containerTone(c)} />
-        <span className="sr-only">{running ? 'Працює:' : 'Не працює:'}</span>
+        <span className="sr-only">{running ? 'Running:' : 'Not running:'}</span>
         <span className="truncate text-sm font-semibold">{name}</span>
       </span>
       <span className="col-start-2 row-start-1 text-right text-[13px] text-sub tabular-nums md:col-start-4">
@@ -99,40 +99,40 @@ function ContainerRow({
       {cpuValues.length > 0 || memValues.length > 0 ? (
         <div className="col-span-full row-start-4 grid grid-cols-2 gap-3 pl-[18px] md:row-start-2 md:pl-0">
           {cpuValues.length > 0 && (
-            <Sparkline values={cpuValues} height={20} label={`${series!.label}: cpu за 24 год`} />
+            <Sparkline values={cpuValues} height={20} label={`${series!.label}: cpu, last 24 h`} />
           )}
           {memValues.length > 0 && (
             <Sparkline
               values={memValues}
               height={20}
               color="var(--ok)"
-              label={`${series!.label}: пам'ять за 24 год`}
+              label={`${series!.label}: memory, last 24 h`}
             />
           )}
         </div>
       ) : null}
       <div className="col-span-full row-start-5 mt-1.5 flex gap-2 *:flex-1 md:col-span-1 md:col-start-7 md:row-start-1 md:mt-0 md:gap-1.5 md:*:flex-none">
         <Link to={`/logs/${encodeURIComponent(c.id)}`} className={LINK_BUTTON}>
-          Логи
+          Logs
         </Link>
         <Button size="sm" disabled={pending} onClick={() => actWithToast('restart')}>
-          Перезапустити
+          Restart
         </Button>
         {!running ? (
           <Button size="sm" disabled={pending} onClick={() => actWithToast('start')}>
-            Запустити
+            Start
           </Button>
         ) : (
           !c.protected && (
             <ConfirmDialog
               trigger={
                 <Button size="sm" disabled={pending}>
-                  Зупинити
+                  Stop
                 </Button>
               }
-              title={`Зупинити ${name}?`}
-              description="Контейнер зупиниться, запустити його знову можна тут."
-              confirmLabel="Зупинити"
+              title={`Stop ${name}?`}
+              description="The container will stop. You can start it again here."
+              confirmLabel="Stop"
               tone="danger"
               onConfirm={() => act('stop')}
             />
@@ -158,7 +158,7 @@ function Group({
       title={group.project ?? STANDALONE}
       actions={
         <span className="text-[12px] text-mut tabular-nums">
-          {running} з {group.containers.length}
+          {running} of {group.containers.length}
         </span>
       }
       index={index}
@@ -181,17 +181,17 @@ export function ContainersPage() {
 
   return (
     <div className="flex flex-col gap-4 px-4 py-4 lg:gap-[22px] lg:px-6 lg:py-6">
-      <h1 className="sr-only">Контейнери</h1>
+      <h1 className="sr-only">Containers</h1>
       {error && <ErrorNotice>{error}</ErrorNotice>}
       {!containers ? (
         !error && (
-          <Window title="~/контейнери">
-            <p className="text-[13px] text-sub">Завантажую контейнери…</p>
+          <Window title="~/containers">
+            <p className="text-[13px] text-sub">Loading containers…</p>
           </Window>
         )
       ) : containers.length === 0 ? (
-        <Window title="~/контейнери">
-          <p className="text-sub">Контейнерів немає. Запусти проєкт через docker compose.</p>
+        <Window title="~/containers">
+          <p className="text-sub">No containers. Start the project with docker compose.</p>
         </Window>
       ) : (
         <>

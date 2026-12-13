@@ -11,12 +11,12 @@ import { McActions } from '../minecraft/McActions';
 import { useMcAction } from '../minecraft/useMcAction';
 
 const STATUS_TEXT: Record<McState['status'], string> = {
-  unknown: "немає зв'язку з docker",
-  missing: 'контейнер не створено',
-  stopped: 'зупинений',
-  crashed: 'впав',
-  starting: 'запускається…',
-  running: 'працює',
+  unknown: 'no connection to docker',
+  missing: 'container not created',
+  stopped: 'stopped',
+  crashed: 'crashed',
+  starting: 'starting…',
+  running: 'running',
 };
 
 const STATUS_TONE: Record<McState['status'], 'ok' | 'warn' | 'bad' | 'off'> = {
@@ -58,7 +58,7 @@ function Players({ mc }: { mc: McState }) {
         </span>
       ))}
       <span className="ml-1.5 text-[12px] text-mut tabular-nums">
-        {mc.max === null ? mc.online : `${mc.online} з ${mc.max}`}
+        {mc.max === null ? mc.online : `${mc.online} of ${mc.max}`}
       </span>
     </div>
   );

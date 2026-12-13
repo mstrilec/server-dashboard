@@ -26,11 +26,11 @@ export function nextMood(prev: Mood, { cpuAvg30s, tempC, at, tz }: MoodInput): M
 }
 
 export function moodCaption(mood: Mood, cpuAvg30s: number, tempC: number | null): string {
-  if (mood === 'sleep') return 'спить';
-  if (mood === 'calm') return 'спокійний';
+  if (mood === 'sleep') return 'sleeping';
+  if (mood === 'calm') return 'calm';
   return tempC !== null && tempC >= 80
-    ? `пітніє: ${Math.round(tempC)}°C`
-    : `пітніє: cpu ${Math.round(cpuAvg30s)}%`;
+    ? `sweating: ${Math.round(tempC)}°C`
+    : `sweating: cpu ${Math.round(cpuAvg30s)}%`;
 }
 
 interface Sample {
