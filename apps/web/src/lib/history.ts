@@ -80,7 +80,7 @@ function setCursor(params: URLSearchParams, c: HistoryCursor | undefined): void 
   if (c?.beforeId !== undefined) params.set('beforeId', String(c.beforeId));
 }
 
-/** Newest first; `day` narrows the feed to that day; «ще» goes on from the oldest event shown. */
+/** Newest first; `day` narrows the feed to that day; "more" goes on from the oldest event shown. */
 export function useEventFeed(day: string | null, tz: string) {
   return useInfiniteQuery({
     queryKey: ['history', 'events', day, tz],
@@ -137,26 +137,26 @@ export function lagMs(e: HistoryEvent): number | null {
 }
 
 const lagText = (ms: number | null) =>
-  ms === null ? 'лаг' : `лаг ${Math.max(1, Math.round(ms / 1000))} с`;
+  ms === null ? 'lag' : `lag ${Math.max(1, Math.round(ms / 1000))} s`;
 
 const RESTART_LABEL: Record<Exclude<RestartOutcome, 'ok'>, string> = {
-  cancelled_save: 'скасовано: світ не зберігся',
-  skipped_stopped: 'пропущено: сервер вимкнений',
-  cancelled_manual: 'скасовано вручну',
-  failed_timeout: 'не піднявся за 15 хв',
+  cancelled_save: 'cancelled: save failed',
+  skipped_stopped: 'skipped: server was stopped',
+  cancelled_manual: 'cancelled manually',
+  failed_timeout: 'did not come back in 15 min',
 };
 
-const RESTART_BASE = 'нічний перезапуск';
+const RESTART_BASE = 'nightly restart';
 
 /** The one text of a nightly restart result, for history events and the schedule window. */
 export function restartLabel(outcome: RestartOutcome, durationSec: number | null): string {
   if (outcome !== 'ok') return `${RESTART_BASE}: ${RESTART_LABEL[outcome]}`;
-  if (durationSec === null || !Number.isFinite(durationSec)) return `${RESTART_BASE}: готово`;
+  if (durationSec === null || !Number.isFinite(durationSec)) return `${RESTART_BASE}: ok`;
   const sec = Math.max(0, Math.floor(durationSec));
-  return `${RESTART_BASE}: готово за ${sec < 60 ? `${sec} с` : formatDuration(sec)}`;
+  return `${RESTART_BASE}: ok, took ${sec < 60 ? `${sec} s` : formatDuration(sec)}`;
 }
 
-/** `${outcome}` [+ ` ${durationSec}`] → Ukrainian; an unknown outcome → a neutral label. */
+/** `${outcome}` [+ ` ${durationSec}`] → English; an unknown outcome → a neutral label. */
 function restartText(text: string | null): string {
   const [outcome, duration] = (text ?? '').trim().split(/\s+/);
   if (!outcome || !RestartOutcomeSchema.safeParse(outcome).success) return RESTART_BASE;
@@ -165,23 +165,23 @@ function restartText(text: string | null): string {
 }
 
 /**
- * The event as «who» + «what»: the nick is shown (and clickable) separately.
+ * The event as "who" + "what": the nick is shown (and clickable) separately.
  * join/leave/advancement have a player; the rest are about the server.
  */
 export function eventParts(e: HistoryEvent): { player: string | null; text: string } {
   switch (e.kind) {
     case 'join':
-      return { player: e.player, text: 'зайшов у гру' };
+      return { player: e.player, text: 'joined the game' };
     case 'leave':
-      return { player: e.player, text: 'вийшов' };
+      return { player: e.player, text: 'left' };
     case 'advancement':
       return { player: e.player, text: `— [${e.text ?? ''}]` };
     case 'lag':
       return { player: null, text: lagText(lagMs(e)) };
     case 'server_start':
-      return { player: null, text: 'сервер запущено' };
+      return { player: null, text: 'server started' };
     case 'server_stop':
-      return { player: null, text: 'сервер зупинено' };
+      return { player: null, text: 'server stopped' };
     case 'restart':
       return { player: null, text: restartText(e.text) };
     default:

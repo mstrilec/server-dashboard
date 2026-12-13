@@ -10,9 +10,9 @@ import {
   normalizeConsoleCommand,
 } from '../../src/minecraft/commands.js';
 
-const NICK_MSG = 'Нік може містити лише латинські літери, цифри і _ (до 16 символів)';
-const CMD_MSG = 'Команда має бути одним рядком до 256 символів';
-const COORD_MSG = 'Координати мають бути числами в межах світу';
+const NICK_MSG = 'A nickname may contain only Latin letters, digits and _ (up to 16 characters)';
+const CMD_MSG = 'A command must be a single line of up to 256 characters';
+const COORD_MSG = 'Coordinates must be numbers within the world';
 
 describe('assertNick', () => {
   it('accepts valid nicks', () => {
@@ -98,7 +98,7 @@ describe('buildSay', () => {
     expect(buildSay('hello\nworld')).toBe('say hello world');
   });
   it('rejects empty and too long', () => {
-    const msg = 'Повідомлення має бути одним рядком до 256 символів';
+    const msg = 'A message must be a single line of up to 256 characters';
     expect(() => buildSay(' \n ')).toThrow(msg);
     expect(() => buildSay('x'.repeat(257))).toThrow(msg);
     expect(buildSay('x'.repeat(256))).toHaveLength(260);

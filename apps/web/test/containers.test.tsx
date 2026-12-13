@@ -118,8 +118,7 @@ function setup(ui: ReactNode, route: string, list: ContainerSummary[] | null = L
 
 const DOCKER_DOWN = {
   type: 'error',
-  message:
-    "Немає зв'язку з Docker (socket-proxy). Перевір: docker compose -f deploy/compose.yml ps",
+  message: 'Cannot reach Docker (socket-proxy). Check: docker compose -f deploy/compose.yml ps',
   channel: 'containers',
 } as const;
 

@@ -44,11 +44,11 @@ describe('schedule formatting', () => {
   });
 
   it('says how long it is until the restart', () => {
-    expect(formatIn(41_712_000)).toBe('через 11 год 35 хв');
-    expect(formatIn(35 * 60_000)).toBe('через 35 хв');
-    expect(formatIn(5_000)).toBe('через 1 хв');
-    expect(formatIn(0)).toBe('зараз');
-    expect(formatIn(-1)).toBe('зараз');
+    expect(formatIn(41_712_000)).toBe('in 11 h 35 min');
+    expect(formatIn(35 * 60_000)).toBe('in 35 min');
+    expect(formatIn(5_000)).toBe('in 1 min');
+    expect(formatIn(0)).toBe('now');
+    expect(formatIn(-1)).toBe('now');
   });
 });
 
@@ -56,24 +56,24 @@ describe('ScheduleWindow', () => {
   it('shows the next run, the zone and the switch', async () => {
     mockSchedule(STATE);
     renderWithProviders(<ScheduleWindow />);
-    expect(await screen.findByText('наступний: через 11 год 35 хв')).toBeInTheDocument();
-    expect(screen.getByText('за Києвом')).toBeInTheDocument();
-    expect(screen.getByRole('switch', { name: 'перезапуск щодня' })).toBeChecked();
-    expect(screen.getByLabelText('час перезапуску')).toHaveValue('05:00');
+    expect(await screen.findByText('next: in 11 h 35 min')).toBeInTheDocument();
+    expect(screen.getByText('Kyiv time')).toBeInTheDocument();
+    expect(screen.getByRole('switch', { name: 'restart daily' })).toBeChecked();
+    expect(screen.getByLabelText('restart time')).toHaveValue('05:00');
   });
 
   it('turning it off sends the PUT with the saved time', async () => {
     const { puts } = mockSchedule(STATE);
     renderWithProviders(<ScheduleWindow />);
-    await userEvent.click(await screen.findByRole('switch', { name: 'перезапуск щодня' }));
+    await userEvent.click(await screen.findByRole('switch', { name: 'restart daily' }));
     await waitFor(() => expect(puts).toEqual([{ enabled: false, time: '05:00' }]));
-    expect(await screen.findByText('наступний: вимкнено')).toBeInTheDocument();
+    expect(await screen.findByText('next: off')).toBeInTheDocument();
   });
 
   it('saves the time on blur only, once', async () => {
     const { puts } = mockSchedule(STATE);
     renderWithProviders(<ScheduleWindow />);
-    const input = await screen.findByLabelText('час перезапуску');
+    const input = await screen.findByLabelText('restart time');
     fireEvent.change(input, { target: { value: '00:00' } });
     fireEvent.change(input, { target: { value: '04:00' } });
     expect(puts).toEqual([]);
@@ -86,7 +86,7 @@ describe('ScheduleWindow', () => {
   it('saves the time on Enter', async () => {
     const { puts } = mockSchedule(STATE);
     renderWithProviders(<ScheduleWindow />);
-    const input = await screen.findByLabelText('час перезапуску');
+    const input = await screen.findByLabelText('restart time');
     fireEvent.change(input, { target: { value: '04:30' } });
     fireEvent.keyDown(input, { key: 'Enter' });
     await waitFor(() => expect(puts).toEqual([{ enabled: true, time: '04:30' }]));
@@ -94,20 +94,20 @@ describe('ScheduleWindow', () => {
 
   it('shows the server message under the field on a 400', async () => {
     mockSchedule(STATE, () =>
-      jsonResponse(400, { error: 'bad_request', message: 'Час має бути у форматі ГГ:ХХ' }),
+      jsonResponse(400, { error: 'bad_request', message: 'Time must be in HH:MM format' }),
     );
     renderWithProviders(<ScheduleWindow />);
-    const input = await screen.findByLabelText('час перезапуску');
+    const input = await screen.findByLabelText('restart time');
     fireEvent.change(input, { target: { value: '04:30' } });
     fireEvent.blur(input);
-    expect(await screen.findByRole('alert')).toHaveTextContent('Час має бути у форматі ГГ:ХХ');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Time must be in HH:MM format');
   });
 
   it.each([
-    ['countdown', 'попереджаю гравців…'],
-    ['saving', 'зберігаю світ…'],
-    ['restarting', 'перезапускаю…'],
-    ['waiting', 'чекаю, поки підніметься…'],
+    ['countdown', 'warning players…'],
+    ['saving', 'saving the world…'],
+    ['restarting', 'restarting…'],
+    ['waiting', 'waiting for it to come up…'],
   ] as const)('shows the %s phase', async (phase, text) => {
     mockSchedule({ ...STATE, phase });
     renderWithProviders(<ScheduleWindow />);
@@ -121,17 +121,17 @@ describe('ScheduleWindow', () => {
     });
     renderWithProviders(<ScheduleWindow />);
     expect(
-      await screen.findByText(/остання подія: нічний перезапуск: готово за 3 min/),
+      await screen.findByText(/last event: nightly restart: ok, took 3 min/),
     ).toBeInTheDocument();
   });
 
   it('shows a load failure inside the window', async () => {
     vi.stubGlobal(
       'fetch',
-      vi.fn(async () => jsonResponse(500, { error: 'x', message: 'збій' })),
+      vi.fn(async () => jsonResponse(500, { error: 'x', message: 'failure' })),
     );
     renderWithProviders(<ScheduleWindow />);
-    expect(await screen.findByRole('alert')).toHaveTextContent('збій');
+    expect(await screen.findByRole('alert')).toHaveTextContent('failure');
   });
 });
 

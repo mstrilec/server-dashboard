@@ -11,8 +11,8 @@ import { cn } from '../../lib/cn';
 type Mode = 'player' | 'coords';
 
 const MODES = [
-  { value: 'player', label: 'До гравця' },
-  { value: 'coords', label: 'На координати' },
+  { value: 'player', label: 'To a player' },
+  { value: 'coords', label: 'To coordinates' },
 ] as const;
 
 // Same limits as the server (minecraft/commands.ts).
@@ -20,9 +20,9 @@ const MAX_XZ = 30_000_000;
 const MAX_Y = 2048;
 const NUMBER = /^-?(\d+([.,]\d*)?|[.,]\d+)$/;
 
-export const NOT_NUMBERS = 'Вкажи координати числами';
+export const NOT_NUMBERS = 'Enter the coordinates as numbers';
 export const OUT_OF_WORLD =
-  'Координати поза межами світу: x і z до 30 000 000, y від -2048 до 2048';
+  'Coordinates are outside the world: x and z up to 30 000 000, y from -2048 to 2048';
 
 /** Text fields → coordinates, or the message to show. Accepts «7,5» as well as «7.5». */
 export function parseCoords(
@@ -66,7 +66,7 @@ export function TeleportForm({
   className,
 }: {
   players: string[];
-  /** Lifted so a player row's «Телепортувати» can pick who goes. */
+  /** Lifted so a player row's "Teleport" can pick who goes. */
   who: string;
   onWhoChange: (nick: string) => void;
   /** Bumped by a player row: move focus to the destination field. */
@@ -111,7 +111,7 @@ export function TeleportForm({
         method: 'POST',
         body: { who: whoNow, to } satisfies TeleportRequest,
       });
-      toast(`${whoNow} телепортовано`);
+      toast(`${whoNow} teleported`);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));
     } finally {
@@ -123,9 +123,9 @@ export function TeleportForm({
   const canSend = !off && !sending && whoNow !== '' && (mode === 'coords' || targetNow !== '');
 
   return (
-    <Window title="телепорт" index={index} className={className}>
+    <Window title="teleport" index={index} className={className}>
       <form
-        aria-label="телепорт"
+        aria-label="teleport"
         noValidate
         className="flex flex-col gap-2 text-[13px]"
         onSubmit={(e) => {
@@ -134,7 +134,7 @@ export function TeleportForm({
         }}
       >
         <label className={FIELD}>
-          <span>Кого</span>
+          <span>Who</span>
           <Select
             value={whoNow}
             disabled={off}
@@ -143,7 +143,7 @@ export function TeleportForm({
               setError(null);
             }}
           >
-            {players.length === 0 && <option value="">Нікого немає онлайн</option>}
+            {players.length === 0 && <option value="">Nobody is online</option>}
             {players.map((p) => (
               <option key={p} value={p}>
                 {p}
@@ -152,7 +152,7 @@ export function TeleportForm({
           </Select>
         </label>
         <Segmented
-          aria-label="Куди"
+          aria-label="Where to"
           value={mode}
           onValueChange={(m) => {
             setMode(m);
@@ -162,14 +162,14 @@ export function TeleportForm({
         />
         {mode === 'player' ? (
           <label className={FIELD}>
-            <span>До кого</span>
+            <span>To whom</span>
             <Select
               ref={destination}
               value={targetNow}
               disabled={off || others.length === 0}
               onChange={(e) => setTarget(e.target.value)}
             >
-              {others.length === 0 && <option value="">Більше нікого немає</option>}
+              {others.length === 0 && <option value="">Nobody else</option>}
               {others.map((p) => (
                 <option key={p} value={p}>
                   {p}
@@ -179,8 +179,8 @@ export function TeleportForm({
           </label>
         ) : (
           <fieldset className={FIELD}>
-            <legend className="sr-only">Координати</legend>
-            <span aria-hidden>Куди</span>
+            <legend className="sr-only">Coordinates</legend>
+            <span aria-hidden>Where to</span>
             <div className="grid grid-cols-3 gap-1.5">
               {(['x', 'y', 'z'] as const).map((axis, i) => (
                 <Input
@@ -210,7 +210,7 @@ export function TeleportForm({
           </p>
         )}
         <Button type="submit" variant="primary" disabled={!canSend} className="mt-1">
-          Телепортувати
+          Teleport
         </Button>
       </form>
     </Window>

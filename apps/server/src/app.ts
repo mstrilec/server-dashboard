@@ -52,7 +52,7 @@ async function registerWeb(app: FastifyInstance, webDist: string): Promise<void>
     if (isPage && (await stat(join(webDist, 'index.html')).catch(() => null))) {
       return reply.sendFile('index.html');
     }
-    return reply.code(404).send({ error: 'not_found', message: 'Не знайдено' });
+    return reply.code(404).send({ error: 'not_found', message: 'Not found' });
   });
 }
 
@@ -72,7 +72,7 @@ function registerErrorHandler(app: FastifyInstance): void {
         return reply.code(err.statusCode).send({ error: 'bad_request', message: err.message });
       }
       request.log.error(err);
-      return reply.code(500).send({ error: 'internal', message: 'Внутрішня помилка' });
+      return reply.code(500).send({ error: 'internal', message: 'Internal error' });
     },
   );
 }

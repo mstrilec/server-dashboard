@@ -83,7 +83,7 @@ describe('history routes', () => {
     for (const row of body) PlayerTotalSchema.parse(row);
     const bad = await get('/api/history/players?range=year');
     expect(bad.statusCode).toBe(400);
-    expect(bad.json()).toEqual({ error: 'bad_request', message: 'Некоректний запит' });
+    expect(bad.json()).toEqual({ error: 'bad_request', message: 'Invalid request' });
   });
 
   it('activity: matches the schema', async () => {
@@ -199,7 +199,7 @@ describe('history routes', () => {
     const nick = await get('/api/history/chat?player=Al%20ex');
     expect(nick.statusCode).toBe(400);
     expect(nick.json<{ message: string }>().message).toBe(
-      'Нік може містити лише латинські літери, цифри і _ (до 16 символів)',
+      'A nickname may contain only Latin letters, digits and _ (up to 16 characters)',
     );
     expect((await get(`/api/history/chat?q=${'a'.repeat(101)}`)).statusCode).toBe(400);
     expect((await get('/api/history/chat?limit=500')).statusCode).toBe(400);
@@ -217,13 +217,13 @@ describe('history routes', () => {
     const bad = await get('/api/history/players/Al%20ex');
     expect(bad.statusCode).toBe(400);
     expect(bad.json<{ message: string }>().message).toBe(
-      'Нік може містити лише латинські літери, цифри і _ (до 16 символів)',
+      'A nickname may contain only Latin letters, digits and _ (up to 16 characters)',
     );
     const none = await get('/api/history/players/Steve_09');
     expect(none.statusCode).toBe(404);
     expect(none.json()).toEqual({
       error: 'not_found',
-      message: 'Такого гравця в історії немає',
+      message: 'No such player in the history',
     });
   });
 });

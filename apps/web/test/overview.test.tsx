@@ -205,22 +205,19 @@ describe('HostWindow', () => {
 });
 
 describe('McWidget', () => {
-  it('offers only «Запустити» when stopped', () => {
+  it('offers only "Start" when stopped', () => {
     renderWithProviders(<McWidget mc={MC_STOPPED} />);
     expect(screen.getByText('stopped')).toBeInTheDocument();
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Запустити']);
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Start']);
   });
 
-  it('offers «Перезапустити» and «Зупинити» when running', () => {
+  it('offers "Restart" and "Stop" when running', () => {
     renderWithProviders(<McWidget mc={MC_RUNNING} />);
     expect(screen.getByText('running 3 h')).toBeInTheDocument();
     expect(screen.getByText('TPS 20.0')).toBeInTheDocument();
     expect(screen.getByText('2 of 20')).toBeInTheDocument();
     expect(screen.getByLabelText('Steve_01')).toHaveTextContent('S');
-    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual([
-      'Перезапустити',
-      'Зупинити',
-    ]);
+    expect(screen.getAllByRole('button').map((b) => b.textContent)).toEqual(['Restart', 'Stop']);
   });
 
   it('asks before stopping and then posts /api/minecraft/stop', async () => {
@@ -228,10 +225,10 @@ describe('McWidget', () => {
     vi.stubGlobal('fetch', fetchMock);
     renderWithProviders(<McWidget mc={MC_RUNNING} />);
 
-    await userEvent.click(screen.getByRole('button', { name: 'Зупинити' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Stop' }));
     expect(fetchMock).not.toHaveBeenCalled();
     const dialog = await screen.findByRole('dialog');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Зупинити' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Stop' }));
 
     await waitFor(() =>
       expect(fetchMock).toHaveBeenCalledWith(
@@ -296,7 +293,7 @@ describe('OverviewPage', () => {
       if (url === '/api/system') return jsonResponse(200, INFO);
       if (url === '/api/metrics/history') return jsonResponse(200, []);
       if (url === '/api/disk/smart') return jsonResponse(200, SMART);
-      return jsonResponse(404, { error: 'not_found', message: 'Немає такого' });
+      return jsonResponse(404, { error: 'not_found', message: 'Not found' });
     });
     vi.stubGlobal('fetch', fetchMock);
     return fetchMock;
@@ -318,7 +315,7 @@ describe('OverviewPage', () => {
     expect(screen.getByText('wear 3% · 34°C')).toBeInTheDocument();
     expect(screen.getByText('↑ 1.2 MB/s')).toBeInTheDocument();
     expect(screen.getByText('↓ 3.8 MB/s')).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: 'Запустити' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Start' })).toBeInTheDocument();
     // HistoryCharts is a lazy chunk (recharts); its first import is slow under a parallel run.
     expect(
       await screen.findByText('History will appear in a few minutes', {}, { timeout: 5000 }),
@@ -328,14 +325,14 @@ describe('OverviewPage', () => {
   it('starts Minecraft and shows the server error when it fails', async () => {
     const fetchMock = mockApi((url) =>
       url === '/api/minecraft/start'
-        ? jsonResponse(409, { error: 'port_busy', message: 'Порт 25588 зайнятий' })
+        ? jsonResponse(409, { error: 'port_busy', message: 'Port 25588 is in use' })
         : undefined,
     );
     renderOverview();
 
-    await userEvent.click(screen.getByRole('button', { name: 'Запустити' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
 
-    expect(await screen.findByText('Порт 25588 зайнятий')).toBeInTheDocument();
+    expect(await screen.findByText('Port 25588 is in use')).toBeInTheDocument();
     expect(
       fetchMock.mock.calls.filter(
         ([u, init]) => String(u) === '/api/minecraft/start' && init?.method === 'POST',
@@ -345,7 +342,7 @@ describe('OverviewPage', () => {
 
   it('says Docker is unreachable in the containers window', async () => {
     const message =
-      "Немає зв'язку з Docker (socket-proxy). Перевір: docker compose -f deploy/compose.yml ps";
+      'Cannot reach Docker (socket-proxy). Check: docker compose -f deploy/compose.yml ps';
     mockApi();
     renderOverview([{ type: 'error', message, channel: 'containers' }]);
     expect(await screen.findByRole('alert')).toHaveTextContent(message);

@@ -1,19 +1,21 @@
 import type { McState } from '@sd/shared';
 import { ConfirmDialog } from '../../components/ConfirmDialog';
 import { Button, type ButtonProps } from '../../components/ui/button';
-import { plural } from '../../lib/format';
 
 export type McAction = 'start' | 'stop' | 'restart';
 
+const players = (n: number) => `${n} ${n === 1 ? 'player is' : 'players are'}`;
+
 function stopWhat(online: number): string {
-  if (online === 0) return 'Світ збережеться. Запустити знову можна тут або на огляді.';
-  return `Зараз у грі ${online} ${plural(online, 'гравець', 'гравці', 'гравців')}. Світ збережеться, їх від'єднає.`;
+  if (online === 0)
+    return 'The world will be saved. You can start it again here or on the overview.';
+  return `${players(online)} in game right now. The world will be saved and they will be disconnected.`;
 }
 
 function restartWhat(online: number): string {
-  const back = 'Сервер завантажиться знову за кілька хвилин.';
-  if (online === 0) return `Світ збережеться. ${back}`;
-  return `Зараз у грі ${online} ${plural(online, 'гравець', 'гравці', 'гравців')}, їх від'єднає. ${back}`;
+  const back = 'The server will be back in a few minutes.';
+  if (online === 0) return `The world will be saved. ${back}`;
+  return `${players(online)} in game right now and will be disconnected. ${back}`;
 }
 
 /**
@@ -44,37 +46,37 @@ export function McActions({
         disabled={busy}
         onClick={() => void onAction('start').catch(() => {})}
       >
-        Запустити
+        Start
       </Button>
     );
   }
   if (mc.status !== 'running' && mc.status !== 'starting') return null;
 
   // Starting: RCON is not up yet, so a restart waits for it. Stop stays available: a
-  // broken RCON or a hung boot would otherwise leave the server stuck in «Запускається…».
+  // broken RCON or a hung boot would otherwise leave the server stuck in "Starting…".
   return (
     <>
       <ConfirmDialog
         trigger={
           <Button size={size} className={className} disabled={busy || mc.status !== 'running'}>
-            Перезапустити
+            Restart
           </Button>
         }
-        title="Перезапустити Minecraft?"
+        title="Restart Minecraft?"
         description={restartWhat(mc.online)}
-        confirmLabel="Перезапустити"
+        confirmLabel="Restart"
         tone="danger"
         onConfirm={() => onAction('restart')}
       />
       <ConfirmDialog
         trigger={
           <Button variant="primary" size={size} className={className} disabled={busy}>
-            Зупинити
+            Stop
           </Button>
         }
-        title="Зупинити Minecraft?"
+        title="Stop Minecraft?"
         description={stopWhat(mc.online)}
-        confirmLabel="Зупинити"
+        confirmLabel="Stop"
         tone="danger"
         onConfirm={() => onAction('stop')}
       />

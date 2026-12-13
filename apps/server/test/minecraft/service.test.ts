@@ -329,7 +329,7 @@ describe('McService without Docker', () => {
       expect(res.json()).toEqual({
         error: 'docker_unavailable',
         message:
-          "Немає зв'язку з Docker (socket-proxy). Перевір: docker compose -f deploy/compose.yml ps",
+          'Cannot reach Docker (socket-proxy). Check: docker compose -f deploy/compose.yml ps',
       });
     }
     const get = await app.inject({ method: 'GET', url: '/api/minecraft', headers });
@@ -462,7 +462,7 @@ describe('McService actions', () => {
     mc.on('echo', (l: string[]) => echoes.push(l));
     await expect(mc.op('Alex')).resolves.toBe('Made Alex a server operator');
     expect(sent).toContain('op Alex');
-    expect(echoes).toEqual([['[Панель] op Alex', 'Made Alex a server operator']]);
+    expect(echoes).toEqual([['[Panel] op Alex', 'Made Alex a server operator']]);
   });
 
   it('command() strips formatting and normalises the slash', async () => {
@@ -546,7 +546,7 @@ describe('minecraft routes', () => {
       payload: {},
     });
     expect(res.statusCode).toBe(400);
-    expect(res.json().message).toContain('Нік');
+    expect(res.json().message).toContain('nickname');
     await app.close();
   });
 
@@ -560,7 +560,7 @@ describe('minecraft routes', () => {
       payload: { who: 'Alex', to: null },
     });
     expect(res.statusCode).toBe(400);
-    expect(res.json()).toEqual({ error: 'bad_request', message: 'Некоректний запит' });
+    expect(res.json()).toEqual({ error: 'bad_request', message: 'Invalid request' });
     await app.close();
   });
 
@@ -604,15 +604,20 @@ describe('minecraft routes', () => {
         setup({ container: null }),
         '/api/minecraft/start',
         404,
-        'Контейнер Minecraft не створено. На сервері: cd ~/server-dashboard/deploy/minecraft && docker compose up -d',
+        'The Minecraft container has not been created. On the server: cd ~/server-dashboard/deploy/minecraft && docker compose up -d',
       ],
       [
         setup({ container: container({ state: 'exited', exitCode: 0 }), portInUse: true }),
         '/api/minecraft/start',
         409,
-        'Порт 25588 уже зайнятий: мабуть, запущено ./run.sh. Зупини його і спробуй знову',
+        'Port 25588 is already in use: ./run.sh is probably running. Stop it and try again',
       ],
-      [setup({ rcon: refuse }), '/api/minecraft/players/Alex/op', 409, 'Сервер ще запускається'],
+      [
+        setup({ rcon: refuse }),
+        '/api/minecraft/players/Alex/op',
+        409,
+        'The server is still starting',
+      ],
     ] as const;
     for (const [s, url, code, message] of cases) {
       const { app, headers } = await buildLoggedInApp({ minecraft: s.mc });

@@ -30,7 +30,7 @@ export async function registerContainerRoutes(
     async (request, reply) => {
       const action = ContainerActionSchema.safeParse(request.params.action);
       if (!action.success) {
-        return reply.code(400).send({ error: 'bad_action', message: 'Невідома дія' });
+        return reply.code(400).send({ error: 'bad_action', message: 'Unknown action' });
       }
       try {
         if (action.data === 'start') await start(request.params.id);

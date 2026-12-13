@@ -58,7 +58,7 @@ function mockApi(routes: Record<string, unknown | Handler>) {
     const res = typeof route === 'function' ? (route as Handler)(url) : undefined;
     if (res) return res;
     if (route !== undefined && typeof route !== 'function') return jsonResponse(200, route);
-    return jsonResponse(404, { error: 'not_found', message: 'Немає такого' });
+    return jsonResponse(404, { error: 'not_found', message: 'Not found' });
   });
   vi.stubGlobal('fetch', fetchMock);
   return fetchMock;
@@ -94,36 +94,34 @@ describe('formatDuration', () => {
 describe('eventText', () => {
   const at = kyiv(10, 17, 11);
   it('names joins, leaves, advancements and server starts', () => {
-    expect(eventText(event(1, at, 'join', 'Steve_01'))).toBe('Steve_01 зайшов у гру');
-    expect(eventText(event(1, at, 'leave', 'Steve_01'))).toBe('Steve_01 вийшов');
+    expect(eventText(event(1, at, 'join', 'Steve_01'))).toBe('Steve_01 joined the game');
+    expect(eventText(event(1, at, 'leave', 'Steve_01'))).toBe('Steve_01 left');
     expect(eventText(event(1, at, 'advancement', 'ded_control', 'Machine Speedup'))).toBe(
       'ded_control — [Machine Speedup]',
     );
-    expect(eventText(event(1, at, 'server_start'))).toBe('сервер запущено');
-    expect(eventText(event(1, at, 'server_stop'))).toBe('сервер зупинено');
+    expect(eventText(event(1, at, 'server_start'))).toBe('server started');
+    expect(eventText(event(1, at, 'server_stop'))).toBe('server stopped');
   });
 
   it('rounds lags to whole seconds, at least 1 s', () => {
-    expect(eventText(event(1, at, 'lag', null, '9055'))).toBe('лаг 9 с');
-    expect(eventText(event(1, at, 'lag', null, '200'))).toBe('лаг 1 с');
-    expect(eventText(event(1, at, 'lag', null, '2600'))).toBe('лаг 3 с');
+    expect(eventText(event(1, at, 'lag', null, '9055'))).toBe('lag 9 s');
+    expect(eventText(event(1, at, 'lag', null, '200'))).toBe('lag 1 s');
+    expect(eventText(event(1, at, 'lag', null, '2600'))).toBe('lag 3 s');
   });
 
   it('decodes every nightly restart outcome and never throws on junk', () => {
     const restart = (text: string | null) => eventText(event(1, at, 'restart', null, text));
-    expect(restart('ok 180')).toBe('нічний перезапуск: готово за 3 min');
-    expect(restart('cancelled_save')).toBe('нічний перезапуск: скасовано: світ не зберігся');
-    expect(restart('skipped_stopped')).toBe('нічний перезапуск: пропущено: сервер вимкнений');
-    expect(restart('cancelled_manual')).toBe('нічний перезапуск: скасовано вручну');
-    expect(restart('failed_timeout')).toBe('нічний перезапуск: не піднявся за 15 хв');
-    expect(restart('exploded')).toBe('нічний перезапуск');
-    expect(restart(null)).toBe('нічний перезапуск');
+    expect(restart('ok 180')).toBe('nightly restart: ok, took 3 min');
+    expect(restart('cancelled_save')).toBe('nightly restart: cancelled: save failed');
+    expect(restart('skipped_stopped')).toBe('nightly restart: skipped: server was stopped');
+    expect(restart('cancelled_manual')).toBe('nightly restart: cancelled manually');
+    expect(restart('failed_timeout')).toBe('nightly restart: did not come back in 15 min');
+    expect(restart('exploded')).toBe('nightly restart');
+    expect(restart(null)).toBe('nightly restart');
     // a known outcome is shown whatever follows it; a fractional duration is floored
-    expect(restart('ok abc')).toBe('нічний перезапуск: готово');
-    expect(restart('ok 59.9')).toBe('нічний перезапуск: готово за 59 с');
-    expect(restart('cancelled_save extra words')).toBe(
-      'нічний перезапуск: скасовано: світ не зберігся',
-    );
+    expect(restart('ok abc')).toBe('nightly restart: ok');
+    expect(restart('ok 59.9')).toBe('nightly restart: ok, took 59 s');
+    expect(restart('cancelled_save extra words')).toBe('nightly restart: cancelled: save failed');
   });
 });
 
@@ -197,8 +195,8 @@ describe('TpsChart', () => {
       ],
     });
     renderWithProviders(<TpsChart tz={TZ} />);
-    expect(await screen.findByText('17:11 лаг 9 с')).toBeInTheDocument();
-    expect(screen.getByText('16:11 лаг 3 с')).toBeInTheDocument();
+    expect(await screen.findByText('17:11 lag 9 s')).toBeInTheDocument();
+    expect(screen.getByText('16:11 lag 3 s')).toBeInTheDocument();
     const lagQuery = calls(fetchMock, '/api/history/events')[0]!;
     expect(lagQuery.searchParams.get('kind')).toBe('lag');
     expect(lagQuery.searchParams.get('limit')).toBe('200');
@@ -208,16 +206,16 @@ describe('TpsChart', () => {
   it('says there is no data yet instead of an empty frame', async () => {
     mockApi({ '/api/history/tps': [], '/api/history/events': [] });
     renderWithProviders(<TpsChart tz={TZ} />);
-    expect(await screen.findByText('даних ще немає')).toBeInTheDocument();
+    expect(await screen.findByText('no data yet')).toBeInTheDocument();
   });
 
   it('shows the API error inside the window', async () => {
     mockApi({
-      '/api/history/tps': () => jsonResponse(500, { error: 'x', message: 'База не читається' }),
+      '/api/history/tps': () => jsonResponse(500, { error: 'x', message: 'Database unreadable' }),
       '/api/history/events': [],
     });
     renderWithProviders(<TpsChart tz={TZ} />);
-    expect(await screen.findByRole('alert')).toHaveTextContent('База не читається');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Database unreadable');
   });
 });
 
@@ -241,7 +239,7 @@ describe('PlayerHours', () => {
     await userEvent.click(leader);
     expect(onPlayer).toHaveBeenCalledWith('ded_control');
 
-    await userEvent.click(screen.getByRole('radio', { name: 'увесь час' }));
+    await userEvent.click(screen.getByRole('radio', { name: 'all time' }));
     await waitFor(() =>
       expect(calls(fetchMock, '/api/history/players').at(-1)!.searchParams.get('range')).toBe(
         'all',
@@ -259,15 +257,13 @@ describe('EventFeed', () => {
       ],
     });
     renderWithProviders(<EventFeed tz={TZ} day={null} onClearDay={() => {}} onPlayer={() => {}} />);
-    expect(
-      await screen.findByText('нічний перезапуск: скасовано: світ не зберігся'),
-    ).toBeInTheDocument();
+    expect(await screen.findByText('nightly restart: cancelled: save failed')).toBeInTheDocument();
     expect(screen.getByText('04:55')).toBeInTheDocument();
     const join = screen.getByRole('button', { name: 'Steve_01' }).closest('li')!;
-    expect(join).toHaveTextContent('Steve_01 зайшов у гру');
+    expect(join).toHaveTextContent('Steve_01 joined the game');
   });
 
-  it('«ще» asks for events before the oldest one and hides after a short page', async () => {
+  it('"more" asks for events before the oldest one and hides after a short page', async () => {
     const first = Array.from({ length: 50 }, (_, i) =>
       event(100 - i, kyiv(10, 20, 0) - i * 60_000, 'join', 'Alex'),
     );
@@ -283,22 +279,23 @@ describe('EventFeed', () => {
     });
     renderWithProviders(<EventFeed tz={TZ} day={null} onClearDay={() => {}} onPlayer={() => {}} />);
 
-    await userEvent.click(await screen.findByRole('button', { name: 'ще' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'more' }));
 
-    expect(await screen.findByText('сервер запущено')).toBeInTheDocument();
+    expect(await screen.findByText('server started')).toBeInTheDocument();
     const urls = calls(fetchMock, '/api/history/events');
     expect(urls[0]!.searchParams.get('limit')).toBe('50');
     expect(urls[1]!.searchParams.get('before')).toBe(String(oldest));
     expect(urls[1]!.searchParams.get('beforeId')).toBe(String(first.at(-1)!.id));
-    expect(screen.queryByRole('button', { name: 'ще' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'more' })).not.toBeInTheDocument();
   });
 
   it('keeps other windows working when its own request fails', async () => {
     mockApi({
-      '/api/history/events': () => jsonResponse(500, { error: 'x', message: 'База не читається' }),
+      '/api/history/events': () =>
+        jsonResponse(500, { error: 'x', message: 'Database unreadable' }),
     });
     renderWithProviders(<EventFeed tz={TZ} day={null} onClearDay={() => {}} onPlayer={() => {}} />);
-    expect(await screen.findByRole('alert')).toHaveTextContent('База не читається');
+    expect(await screen.findByRole('alert')).toHaveTextContent('Database unreadable');
   });
 });
 
@@ -321,7 +318,7 @@ describe('ChatLog', () => {
   it('filters by player and debounced search text', async () => {
     const fetchMock = mockApi({ '/api/history/chat': [], '/api/history/players': all });
     renderWithProviders(<ChatLog tz={TZ} day={null} onClearDay={() => {}} onPlayer={() => {}} />);
-    const select = await screen.findByRole('combobox', { name: 'гравець' });
+    const select = await screen.findByRole('combobox', { name: 'player' });
     await screen.findByRole('option', { name: 'Steve_01' });
     await userEvent.selectOptions(select, 'Steve_01');
     await waitFor(() =>
@@ -329,7 +326,7 @@ describe('ChatLog', () => {
         'Steve_01',
       ),
     );
-    await userEvent.type(screen.getByRole('searchbox', { name: 'пошук у чаті' }), 'діаманти');
+    await userEvent.type(screen.getByRole('searchbox', { name: 'search chat' }), 'діаманти');
     await waitFor(() =>
       expect(calls(fetchMock, '/api/history/chat').at(-1)!.searchParams.get('q')).toBe('діаманти'),
     );
@@ -362,21 +359,21 @@ describe('PlayerCard', () => {
     const dialog = await screen.findByRole('dialog', { name: 'ded_control' });
     expect(await within(dialog).findByText('14 h 20 min')).toBeInTheDocument();
     expect(within(dialog).getByText('Thu 10 Dec 23:40')).toBeInTheDocument();
-    expect(within(dialog).getByText('10 Dec 21:00–у грі')).toBeInTheDocument();
+    expect(within(dialog).getByText('10 Dec 21:00–in game')).toBeInTheDocument();
     expect(within(dialog).getByText('9 Dec 18:30–20:15')).toBeInTheDocument();
     const titles = within(dialog)
       .getAllByTestId('advancement')
       .map((li) => li.textContent);
     expect(titles[0]).toContain('Machine Speedup');
-    expect(titles[0]).toContain('виклик');
+    expect(titles[0]).toContain('challenge');
     expect(titles[1]).toContain('Stone Age');
-    expect(titles[1]).toContain('досягнення');
+    expect(titles[1]).toContain('advancement');
   });
 
   it('says an unknown player is not in the history', async () => {
     mockApi({});
     renderWithProviders(<PlayerCard nick="Alex" tz={TZ} onClose={() => {}} />);
-    expect(await screen.findByText('Такого гравця в історії немає')).toBeInTheDocument();
+    expect(await screen.findByText('No such player in the history')).toBeInTheDocument();
   });
 });
 
@@ -412,7 +409,7 @@ describe('HistoryPage', () => {
       expect(feed.at(-1)!.searchParams.get('since')).toBe(String(kyiv(10, 0, 0)));
       expect(feed.at(-1)!.searchParams.get('before')).toBe(String(kyiv(11, 0, 0)));
     });
-    expect(screen.getAllByRole('button', { name: /день: 10 Dec/ })).toHaveLength(2);
+    expect(screen.getAllByRole('button', { name: /day: 10 Dec/ })).toHaveLength(2);
 
     // A second click clears the filter.
     await userEvent.click(cell);
@@ -420,7 +417,7 @@ describe('HistoryPage', () => {
     await waitFor(() =>
       expect(calls(fetchMock, '/api/history/chat').at(-1)!.searchParams.get('day')).toBeNull(),
     );
-    expect(screen.queryByRole('button', { name: /день: 10 Dec/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /day: 10 Dec/ })).not.toBeInTheDocument();
   });
 
   it('stacks the two columns independently from 1024 px, in phone order below', async () => {
@@ -434,23 +431,23 @@ describe('HistoryPage', () => {
     });
     renderWithProviders(<HistoryPage />);
     const region = (name: string) => screen.getByRole('region', { name });
-    await screen.findByRole('region', { name: 'чат' });
+    await screen.findByRole('region', { name: 'chat' });
 
-    const main = region('активність').parentElement!;
-    const side = region('хто скільки грав').parentElement!;
+    const main = region('activity').parentElement!;
+    const side = region('play time').parentElement!;
     expect(main).not.toBe(side);
     expect(main).toHaveClass('contents', 'lg:col-span-8', 'lg:flex-col');
     expect(side).toHaveClass('contents', 'lg:col-span-4', 'lg:flex-col');
     expect([...main.children]).toEqual([
-      region('активність'),
-      region('tps за добу'),
-      region('події'),
+      region('activity'),
+      region('tps over 24 h'),
+      region('events'),
     ]);
-    expect([...side.children]).toEqual([region('хто скільки грав'), region('чат')]);
+    expect([...side.children]).toEqual([region('play time'), region('chat')]);
 
     // Below lg the wrappers are `contents`: `order` gives activity, hours, TPS, feed, chat.
     const order = (name: string) => /max-lg:order-(\d)/.exec(region(name).className)?.[1];
-    expect(['активність', 'хто скільки грав', 'tps за добу', 'події', 'чат'].map(order)).toEqual([
+    expect(['activity', 'play time', 'tps over 24 h', 'events', 'chat'].map(order)).toEqual([
       '1',
       '2',
       '3',
@@ -469,8 +466,8 @@ describe('HistoryPage', () => {
       '/api/history/chat': [],
     });
     renderWithProviders(<HistoryPage />);
-    const hours = await screen.findByRole('region', { name: 'хто скільки грав' });
+    const hours = await screen.findByRole('region', { name: 'play time' });
     await userEvent.click(await within(hours).findByRole('button', { name: 'Alex' }));
-    expect(await screen.findByText('Такого гравця в історії немає')).toBeInTheDocument();
+    expect(await screen.findByText('No such player in the history')).toBeInTheDocument();
   });
 });

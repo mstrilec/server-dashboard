@@ -153,22 +153,22 @@ function renderPage(state?: McState, more: ServerMessage[] = []) {
   return { socket: sockets[0]! };
 }
 
-const players = () => screen.getByRole('region', { name: 'гравці' });
+const players = () => screen.getByRole('region', { name: 'players' });
 
 describe('MinecraftPage', () => {
   it('shows a neutral loading state before the first minecraft message', () => {
     mockApi();
     renderPage();
-    expect(screen.getByText('Чекаю на стан сервера…')).toBeInTheDocument();
-    expect(screen.queryByText(/не створено/)).not.toBeInTheDocument();
+    expect(screen.getByText('Waiting for the server state…')).toBeInTheDocument();
+    expect(screen.queryByText(/not created/)).not.toBeInTheDocument();
   });
 
-  it('while starting, disables the command field and restart, says «Запускається…»', () => {
+  it('while starting, disables the command field and restart, says "Starting…"', () => {
     mockApi();
     renderPage(STARTING);
-    expect(screen.getByText('Запускається…')).toBeInTheDocument();
-    expect(screen.getByPlaceholderText('введи команду без /')).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Перезапустити' })).toBeDisabled();
+    expect(screen.getByText('Starting…')).toBeInTheDocument();
+    expect(screen.getByPlaceholderText('type a command without /')).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Restart' })).toBeDisabled();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument();
   });
 
@@ -177,12 +177,12 @@ describe('MinecraftPage', () => {
       url === '/api/minecraft/stop' ? jsonResponse(204) : undefined,
     );
     renderPage(STARTING);
-    const stop = screen.getByRole('button', { name: 'Зупинити' });
+    const stop = screen.getByRole('button', { name: 'Stop' });
     expect(stop).toBeEnabled();
     await userEvent.click(stop);
     expect(posts(fetchMock, '/api/minecraft/stop')).toHaveLength(0);
     const dialog = await screen.findByRole('dialog');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Зупинити' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Stop' }));
     await waitFor(() => expect(posts(fetchMock, '/api/minecraft/stop')).toHaveLength(1));
   });
 
@@ -190,7 +190,7 @@ describe('MinecraftPage', () => {
     mockApi();
     renderPage({ ...STARTING, rconProblem: 'auth' });
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'RCON відхилив пароль. Перевір rcon.password у server.properties і RCON_PASSWORD у deploy/.env та deploy/minecraft/.env',
+      'RCON rejected the password. Check rcon.password in server.properties and RCON_PASSWORD in deploy/.env and deploy/minecraft/.env',
     );
   });
 
@@ -198,85 +198,85 @@ describe('MinecraftPage', () => {
     mockApi();
     renderPage({ ...STARTING, rconProblem: 'slow' });
     expect(screen.getByRole('alert')).toHaveTextContent(
-      'Сервер стартує вже понад 5 хвилин, а RCON не відповідає. Перевір enable-rcon і rcon.port у server.properties або журнал контейнера',
+      'The server has been starting for over 5 minutes and RCON is not responding. Check enable-rcon and rcon.port in server.properties, or the container log',
     );
   });
 
   it('without Docker: says so instead of the create-container hint, no actions', () => {
     mockApi();
     renderPage({ ...STARTING, status: 'unknown', containerId: null, startedAt: null });
-    expect(screen.getByText("Немає зв'язку з Docker")).toBeInTheDocument();
+    expect(screen.getByText('Cannot reach Docker')).toBeInTheDocument();
     expect(screen.getByRole('alert')).toHaveTextContent(
-      "Немає зв'язку з Docker (socket-proxy). Перевір: docker compose -f deploy/compose.yml ps",
+      'Cannot reach Docker (socket-proxy). Check: docker compose -f deploy/compose.yml ps',
     );
     expect(screen.queryByText(/docker compose up -d/)).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Запустити|Зупинити/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Start|Stop/ })).not.toBeInTheDocument();
   });
 
   it('shows status, uptime and facts of a running server', () => {
     mockApi();
     renderPage(RUNNING);
     expect(screen.getByRole('heading', { name: 'all the mods 10' })).toBeInTheDocument();
-    expect(screen.getByText('Працює 3 h 12 min')).toBeInTheDocument();
+    expect(screen.getByText('Running 3 h 12 min')).toBeInTheDocument();
     const server = screen.getByRole('region', { name: 'all the mods 10' });
     expect(within(server).getByText('18.6')).toBeInTheDocument();
-    expect(within(server).getByText('9.8 з 20 GB')).toBeInTheDocument();
-    expect(within(server).getByText('3 з 20')).toBeInTheDocument();
+    expect(within(server).getByText('9.8 of 20 GB')).toBeInTheDocument();
+    expect(within(server).getByText('3 of 20')).toBeInTheDocument();
     expect(within(server).getByText('25588')).toBeInTheDocument();
-    expect(within(players()).getByText('3 з 20')).toBeInTheDocument();
+    expect(within(players()).getByText('3 of 20')).toBeInTheDocument();
     expect(within(players()).getByText('Overworld, 212 / 64 / -1035')).toBeInTheDocument();
     expect(within(players()).getByText('Nether, 30 / 88 / -125')).toBeInTheDocument();
   });
 
-  it('crashed: red «Впав» and only «Запустити», which posts without a confirmation', async () => {
+  it('crashed: red "Crashed" and only "Start", which posts without a confirmation', async () => {
     const fetchMock = mockApi();
     renderPage({ ...RUNNING, status: 'crashed', players: [], online: 0, startedAt: null });
-    expect(screen.getByText('Впав')).toHaveClass('text-bad');
-    expect(screen.queryByRole('button', { name: 'Зупинити' })).not.toBeInTheDocument();
+    expect(screen.getByText('Crashed')).toHaveClass('text-bad');
+    expect(screen.queryByRole('button', { name: 'Stop' })).not.toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'all the mods 10' })).not.toHaveTextContent('9.8');
-    await userEvent.click(screen.getByRole('button', { name: 'Запустити' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Start' }));
     await waitFor(() => expect(posts(fetchMock, '/api/minecraft/start')).toHaveLength(1));
-    expect(await screen.findByText('Запускається…')).toBeInTheDocument();
+    expect(await screen.findByText('Starting…')).toBeInTheDocument();
   });
 
   it('missing container: says so and how to create it', () => {
     mockApi();
     renderPage({ ...STARTING, status: 'missing', containerId: null, startedAt: null });
-    expect(screen.getByText('Контейнер не створено')).toBeInTheDocument();
-    expect(screen.getAllByRole('heading', { name: 'нічний перезапуск' })).toHaveLength(1);
+    expect(screen.getByText('Container not created')).toBeInTheDocument();
+    expect(screen.getAllByRole('heading', { name: 'nightly restart' })).toHaveLength(1);
     expect(screen.getByText(/docker compose up -d/)).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Запустити' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Start' })).not.toBeInTheDocument();
   });
 
-  it('«Зупинити» asks first, then posts', async () => {
+  it('"Stop" asks first, then posts', async () => {
     const fetchMock = mockApi();
     renderPage(RUNNING);
-    await userEvent.click(screen.getByRole('button', { name: 'Зупинити' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Stop' }));
     expect(posts(fetchMock, '/api/minecraft/stop')).toHaveLength(0);
     const dialog = await screen.findByRole('dialog');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Зупинити' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Stop' }));
     await waitFor(() => expect(posts(fetchMock, '/api/minecraft/stop')).toHaveLength(1));
   });
 
   it('restart says it is restarting, not done: the server needs minutes to load', async () => {
     const fetchMock = mockApi();
     renderPage(RUNNING);
-    await userEvent.click(screen.getByRole('button', { name: 'Перезапустити' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Restart' }));
     const dialog = await screen.findByRole('dialog');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Перезапустити' }));
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Restart' }));
     await waitFor(() => expect(posts(fetchMock, '/api/minecraft/restart')).toHaveLength(1));
-    expect(await screen.findByText('Перезапускається…')).toBeInTheDocument();
-    expect(screen.queryByText('Перезапущено')).not.toBeInTheDocument();
+    expect(await screen.findByText('Restarting…')).toBeInTheDocument();
+    expect(screen.queryByText('Restarted')).not.toBeInTheDocument();
   });
 
-  it('«Кікнути» opens a dialog and posts the kick with the reason', async () => {
+  it('"Kick" opens a dialog and posts the kick with the reason', async () => {
     const fetchMock = mockApi();
     renderPage(RUNNING);
     await userEvent.click(within(players()).getByRole('button', { name: /Alex/ }));
-    await userEvent.click(within(players()).getByRole('button', { name: 'Кікнути' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Кікнути Alex?' });
-    await userEvent.type(within(dialog).getByLabelText("Причина (необов'язково)"), 'афк');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Кікнути' }));
+    await userEvent.click(within(players()).getByRole('button', { name: 'Kick' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Kick Alex?' });
+    await userEvent.type(within(dialog).getByLabelText('Reason (optional)'), 'афк');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Kick' }));
     await waitFor(() =>
       expect(posts(fetchMock, '/api/minecraft/players/Alex/kick')).toEqual([{ reason: 'афк' }]),
     );
@@ -286,22 +286,22 @@ describe('MinecraftPage', () => {
     const fetchMock = mockApi();
     renderPage(RUNNING);
     await userEvent.click(within(players()).getByRole('button', { name: /Steve_01/ }));
-    await userEvent.click(within(players()).getByRole('button', { name: 'Кікнути' }));
-    const dialog = await screen.findByRole('dialog', { name: 'Кікнути Steve_01?' });
-    await userEvent.type(within(dialog).getByLabelText("Причина (необов'язково)"), '   ');
-    await userEvent.click(within(dialog).getByRole('button', { name: 'Кікнути' }));
+    await userEvent.click(within(players()).getByRole('button', { name: 'Kick' }));
+    const dialog = await screen.findByRole('dialog', { name: 'Kick Steve_01?' });
+    await userEvent.type(within(dialog).getByLabelText('Reason (optional)'), '   ');
+    await userEvent.click(within(dialog).getByRole('button', { name: 'Kick' }));
     await waitFor(() =>
       expect(posts(fetchMock, '/api/minecraft/players/Steve_01/kick')).toEqual([{}]),
     );
   });
 
-  it('an op player offers «Забрати op», others «Видати op»', async () => {
+  it('an op player offers "Remove op", others "Give op"', async () => {
     const fetchMock = mockApi();
     renderPage(RUNNING);
     await userEvent.click(within(players()).getByRole('button', { name: /Alex/ }));
-    expect(within(players()).getByRole('button', { name: 'Забрати op' })).toBeInTheDocument();
+    expect(within(players()).getByRole('button', { name: 'Remove op' })).toBeInTheDocument();
     await userEvent.click(within(players()).getByRole('button', { name: /Steve_01/ }));
-    await userEvent.click(within(players()).getByRole('button', { name: 'Видати op' }));
+    await userEvent.click(within(players()).getByRole('button', { name: 'Give op' }));
     await waitFor(() =>
       expect(posts(fetchMock, '/api/minecraft/players/Steve_01/op')).toHaveLength(1),
     );
@@ -310,45 +310,45 @@ describe('MinecraftPage', () => {
   it('says nobody is online when the list is empty', () => {
     mockApi();
     renderPage({ ...RUNNING, players: [], online: 0 });
-    expect(within(players()).getByText('Нікого немає онлайн')).toBeInTheDocument();
+    expect(within(players()).getByText('Nobody is online')).toBeInTheDocument();
   });
 });
 
 describe('TeleportForm', () => {
-  const form = () => screen.getByRole('form', { name: 'телепорт' });
+  const form = () => screen.getByRole('form', { name: 'teleport' });
 
-  it('rejects x = abc with «Вкажи координати числами» and sends nothing', async () => {
+  it('rejects x = abc with "Enter the coordinates as numbers" and sends nothing', async () => {
     const fetchMock = mockApi();
     renderPage(RUNNING);
-    await userEvent.click(within(form()).getByRole('radio', { name: 'На координати' }));
+    await userEvent.click(within(form()).getByRole('radio', { name: 'To coordinates' }));
     await userEvent.type(within(form()).getByLabelText('x'), 'abc');
     await userEvent.type(within(form()).getByLabelText('y'), '64');
     await userEvent.type(within(form()).getByLabelText('z'), '10');
-    await userEvent.click(within(form()).getByRole('button', { name: 'Телепортувати' }));
-    expect(within(form()).getByText('Вкажи координати числами')).toBeInTheDocument();
+    await userEvent.click(within(form()).getByRole('button', { name: 'Teleport' }));
+    expect(within(form()).getByText('Enter the coordinates as numbers')).toBeInTheDocument();
     expect(posts(fetchMock, '/api/minecraft/teleport')).toHaveLength(0);
   });
 
   it('rejects coordinates outside the world', async () => {
     const fetchMock = mockApi();
     renderPage(RUNNING);
-    await userEvent.click(within(form()).getByRole('radio', { name: 'На координати' }));
+    await userEvent.click(within(form()).getByRole('radio', { name: 'To coordinates' }));
     await userEvent.type(within(form()).getByLabelText('x'), '1');
     await userEvent.type(within(form()).getByLabelText('y'), '5000');
     await userEvent.type(within(form()).getByLabelText('z'), '1');
-    await userEvent.click(within(form()).getByRole('button', { name: 'Телепортувати' }));
-    expect(within(form()).getByRole('alert')).toHaveTextContent(/поза межами світу/);
+    await userEvent.click(within(form()).getByRole('button', { name: 'Teleport' }));
+    expect(within(form()).getByRole('alert')).toHaveTextContent(/outside the world/);
     expect(posts(fetchMock, '/api/minecraft/teleport')).toHaveLength(0);
   });
 
   it('sends decimal and negative coordinates', async () => {
     const fetchMock = mockApi();
     renderPage(RUNNING);
-    await userEvent.click(within(form()).getByRole('radio', { name: 'На координати' }));
+    await userEvent.click(within(form()).getByRole('radio', { name: 'To coordinates' }));
     await userEvent.type(within(form()).getByLabelText('x'), '-12.5');
     await userEvent.type(within(form()).getByLabelText('y'), '64');
     await userEvent.type(within(form()).getByLabelText('z'), '7,5');
-    await userEvent.click(within(form()).getByRole('button', { name: 'Телепортувати' }));
+    await userEvent.click(within(form()).getByRole('button', { name: 'Teleport' }));
     await waitFor(() =>
       expect(posts(fetchMock, '/api/minecraft/teleport')).toEqual([
         { who: 'Steve_01', to: { x: -12.5, y: 64, z: 7.5 } },
@@ -356,16 +356,16 @@ describe('TeleportForm', () => {
     );
   });
 
-  it('«Телепортувати» on a player fills «Кого»; «До кого» leaves that player out', async () => {
+  it('"Teleport" on a player fills "Who"; "To whom" leaves that player out', async () => {
     const fetchMock = mockApi();
     renderPage(RUNNING);
     await userEvent.click(within(players()).getByRole('button', { name: /ded_control/ }));
-    await userEvent.click(within(players()).getByRole('button', { name: 'Телепортувати' }));
-    expect(within(form()).getByLabelText('Кого')).toHaveValue('ded_control');
-    const target = within(form()).getByLabelText('До кого');
+    await userEvent.click(within(players()).getByRole('button', { name: 'Teleport' }));
+    expect(within(form()).getByLabelText('Who')).toHaveValue('ded_control');
+    const target = within(form()).getByLabelText('To whom');
     expect(within(target).queryByRole('option', { name: 'ded_control' })).not.toBeInTheDocument();
     await userEvent.selectOptions(target, 'Alex');
-    await userEvent.click(within(form()).getByRole('button', { name: 'Телепортувати' }));
+    await userEvent.click(within(form()).getByRole('button', { name: 'Teleport' }));
     await waitFor(() =>
       expect(posts(fetchMock, '/api/minecraft/teleport')).toEqual([
         { who: 'ded_control', to: { player: 'Alex' } },
@@ -375,7 +375,7 @@ describe('TeleportForm', () => {
 });
 
 describe('CommandInput', () => {
-  const field = () => screen.getByPlaceholderText('введи команду без /');
+  const field = () => screen.getByPlaceholderText('type a command without /');
 
   it('sends on Enter, clears the field, and recalls history with arrows', async () => {
     const fetchMock = mockApi();
@@ -398,12 +398,12 @@ describe('CommandInput', () => {
   it('shows the API error under the field and keeps the text', async () => {
     mockApi((url) =>
       url === '/api/minecraft/command'
-        ? jsonResponse(409, { error: 'mc_not_ready', message: 'Сервер ще запускається' })
+        ? jsonResponse(409, { error: 'mc_not_ready', message: 'The server is still starting' })
         : undefined,
     );
     renderPage(RUNNING);
     await userEvent.type(field(), 'say hi{Enter}');
-    expect(await screen.findByText('Сервер ще запускається')).toBeInTheDocument();
+    expect(await screen.findByText('The server is still starting')).toBeInTheDocument();
     expect(field()).toHaveValue('say hi');
   });
 });
@@ -417,10 +417,10 @@ describe('layout', () => {
     renderPage(RUNNING);
     expect(windows()).toEqual([
       'all the mods 10',
-      'гравці',
-      'консоль',
-      'телепорт',
-      'нічний перезапуск',
+      'players',
+      'console',
+      'teleport',
+      'nightly restart',
     ]);
   });
 
@@ -429,9 +429,9 @@ describe('layout', () => {
     renderPage(RUNNING);
     const win = (name: string) => screen.getByRole('region', { name });
     expect(win('all the mods 10')).toHaveClass('lg:col-span-8');
-    expect(win('гравці')).toHaveClass('lg:col-span-4');
-    expect(win('консоль')).toHaveClass('lg:col-span-8');
-    expect(win('телепорт')).toHaveClass('lg:col-span-4');
+    expect(win('players')).toHaveClass('lg:col-span-4');
+    expect(win('console')).toHaveClass('lg:col-span-8');
+    expect(win('teleport')).toHaveClass('lg:col-span-4');
   });
 });
 
@@ -440,15 +440,15 @@ describe('McActions', () => {
 
   it('while starting: restart waits for RCON (disabled), stop stays available', () => {
     renderWithProviders(<McActions mc={STARTING} pending={null} onAction={noop} />);
-    expect(screen.getByRole('button', { name: 'Перезапустити' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Зупинити' })).toBeEnabled();
-    expect(screen.queryByRole('button', { name: 'Запустити' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Restart' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Start' })).not.toBeInTheDocument();
   });
 
   it('disables both while an action is being sent', () => {
     renderWithProviders(<McActions mc={RUNNING} pending="stop" onAction={noop} />);
-    expect(screen.getByRole('button', { name: 'Перезапустити' })).toBeDisabled();
-    expect(screen.getByRole('button', { name: 'Зупинити' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Restart' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Stop' })).toBeDisabled();
   });
 });
 
@@ -477,9 +477,9 @@ describe('phone layout', () => {
     setViewportWidth(390);
     mockApi();
     renderPage(RUNNING);
-    const restart = screen.getByRole('button', { name: 'Перезапустити' });
+    const restart = screen.getByRole('button', { name: 'Restart' });
     expect(restart).toHaveClass('w-full');
-    expect(screen.getByRole('button', { name: 'Зупинити' })).toHaveClass('w-full');
+    expect(screen.getByRole('button', { name: 'Stop' })).toHaveClass('w-full');
   });
 });
 
@@ -494,7 +494,7 @@ describe('console lines', () => {
   };
 
   it('classifies panel echo, errors, warnings and joins', () => {
-    expect(classifyLine('[Панель] tp ded_control Steve_01')).toBe('panel');
+    expect(classifyLine('[Panel] tp ded_control Steve_01')).toBe('panel');
     expect(classifyLine('[19:01:02] [Server thread/ERROR] [mod/]: boom')).toBe('error');
     expect(classifyLine('[19:01:02] [Server thread/WARN] [mod/]: hmm')).toBe('warn');
     expect(classifyLine('[19:01:02] [Server thread/INFO]: Alex joined the game')).toBe('join');
@@ -504,11 +504,11 @@ describe('console lines', () => {
 
   it('leaves chat plain even when it mimics the panel, a level or a join', () => {
     const chat = '[19:01:02] [Server thread/INFO] [minecraft/MinecraftServer]: <Steve_01> ';
-    expect(classifyLine(`${chat}[Панель] stop`)).toBeNull();
+    expect(classifyLine(`${chat}[Panel] stop`)).toBeNull();
     expect(classifyLine(`${chat}ERROR WARN`)).toBeNull();
     expect(classifyLine(`${chat}[x/ERROR]`)).toBeNull();
     expect(classifyLine(`${chat}Alex joined the game`)).toBeNull();
-    expect(colorizeLine(`${chat}[Панель] stop`, palette)).not.toContain('240;178;62');
+    expect(colorizeLine(`${chat}[Panel] stop`, palette)).not.toContain('240;178;62');
   });
 
   it('drops C1 controls that xterm would read as CSI / OSC', () => {
@@ -523,16 +523,16 @@ describe('console lines', () => {
       '\x1b[38;2;94;106;128m[19:14:40]\x1b[39m' +
         '\x1b[38;2;111;163;91m [Server thread/INFO]: Alex joined the game\x1b[39m',
     );
-    expect(colorizeLine('[Панель] op Alex', palette)).toBe(
-      '\x1b[38;2;240;178;62m[Панель] op Alex\x1b[39m',
+    expect(colorizeLine('[Panel] op Alex', palette)).toBe(
+      '\x1b[38;2;240;178;62m[Panel] op Alex\x1b[39m',
     );
     expect(colorizeLine('plain \x1b]0;evil\x07text', palette)).toBe('plain ]0;eviltext');
   });
 
-  it('colours [Панель] with ac, joins with ok, WARN with warn and ERROR with bad', () => {
+  it('colours [Panel] with ac, joins with ok, WARN with warn and ERROR with bad', () => {
     const fg = (hex: string) =>
       `\x1b[38;2;${[1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)).join(';')}m`;
-    expect(colorizeLine('[Панель] list', palette)).toContain(fg(palette.ac));
+    expect(colorizeLine('[Panel] list', palette)).toContain(fg(palette.ac));
     expect(
       colorizeLine('[19:01:02] [Server thread/INFO]: Alex joined the game', palette),
     ).toContain(fg(palette.ok));
@@ -554,7 +554,7 @@ describe('console lines', () => {
   it('takes the xterm theme from the theme variables and re-themes on strlts:theme', () => {
     const mocha = setThemeVars('catppuccin');
     document.documentElement.style.setProperty('--ac-soft', '#cba6f72e');
-    render(<Console lines={['[Панель] list']} />);
+    render(<Console lines={['[Panel] list']} />);
     const t = terminals[0]!;
     expect(t.options.theme).toMatchObject({
       background: mocha.bg2,
@@ -575,7 +575,7 @@ describe('console lines', () => {
     // Line colours are baked into the written text: it is repainted with the new accent.
     expect(t.resets).toBe(1);
     expect(t.out).not.toBe(before);
-    expect(t.out).toContain('\x1b[38;2;250;189;47m[Панель] list');
+    expect(t.out).toContain('\x1b[38;2;250;189;47m[Panel] list');
   });
 
   it('derives the selection from --ac when --ac-soft is a color-mix() xterm cannot read', () => {

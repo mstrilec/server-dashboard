@@ -19,10 +19,10 @@ const RAW_CONTROL = /[\u0000-\u0008\u000b-\u001f\u007f-\u009f]/g;
 /**
  * Which highlight a log line gets. Only the server's own parts count (the
  * panel echo that starts the line, the level tag, the join message), so a
- * player typing «[Панель]» or «ERROR» in chat stays plain.
+ * player typing "[Panel]" or "ERROR" in chat stays plain.
  */
 export function classifyLine(line: string): LineKind {
-  if (line.startsWith('[Панель] ')) return 'panel';
+  if (line.startsWith('[Panel] ')) return 'panel';
   const rest = line.replace(TIMESTAMP, '');
   const level = LEVEL.exec(rest)?.[1];
   if (level === 'ERROR') return 'error';
@@ -33,7 +33,7 @@ export function classifyLine(line: string): LineKind {
 
 /** Theme colours as #hex (from the CSS variables); an empty string writes no colour. */
 export interface ConsolePalette {
-  /** [Панель] echo; also the background of search matches. */
+  /** [Panel] echo; also the background of search matches. */
   ac: string;
   /** Text on an accent background (search matches). */
   onAc: string;

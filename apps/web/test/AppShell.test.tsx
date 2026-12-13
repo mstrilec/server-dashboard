@@ -93,7 +93,7 @@ describe('AppShell', () => {
     setViewportWidth(width);
     const { client, sockets } = fakeSocketClient();
     renderWithProviders(<AppShell>content</AppShell>, { socket: client });
-    expect(screen.queryByText(/день 1462/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/day 1462/)).not.toBeInTheDocument();
     act(() => sockets[0]!.open());
     act(() =>
       sockets[0]!.receive({
@@ -101,7 +101,7 @@ describe('AppShell', () => {
         data: { available: true, daytime: 18000, day: 1462, phase: 'night', weather: 'rain' },
       }),
     );
-    const label = '☾ ніч · дощ · день 1462';
+    const label = '☾ night · rain · day 1462';
     const bar = within(screen.getByRole('banner'));
     if (kind === 'text') expect(bar.getByText(label)).toBeInTheDocument();
     else expect(bar.getByRole('img', { name: label })).toHaveTextContent('☾');

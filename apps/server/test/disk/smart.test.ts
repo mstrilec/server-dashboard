@@ -84,20 +84,20 @@ describe('parseSmart', () => {
     });
   });
 
-  it('says «не читається» for a truncated file', () => {
-    const expected = { configured: true, readable: false, error: 'звіт не читається' };
+  it('says "unreadable" for a truncated file', () => {
+    const expected = { configured: true, readable: false, error: 'report unreadable' };
     expect(parseSmart(RAW.slice(0, 200), 0, CHECKED_AT)).toEqual(expected);
     expect(parseSmart('', 0, CHECKED_AT)).toEqual(expected);
   });
 
-  it('says «не читається» for JSON without the NVMe section', () => {
+  it('says "unreadable" for JSON without the NVMe section', () => {
     expect(parseSmart('{"json_format_version":[1,0]}', 0, CHECKED_AT)).toMatchObject({
       readable: false,
     });
     expect(parseSmart('[]', 0, CHECKED_AT)).toMatchObject({ readable: false });
   });
 
-  it('says «не читається» when a required counter is missing', () => {
+  it('says "unreadable" when a required counter is missing', () => {
     const json = JSON.parse(RAW) as { nvme_smart_health_information_log: Record<string, number> };
     delete json.nvme_smart_health_information_log.percentage_used;
     expect(parseSmart(JSON.stringify(json), 0, CHECKED_AT)).toMatchObject({ readable: false });
@@ -181,7 +181,7 @@ describe('SmartService', () => {
     expect(svc.report()).toEqual({
       configured: true,
       readable: false,
-      error: 'звіт не читається',
+      error: 'report unreadable',
     });
   });
 

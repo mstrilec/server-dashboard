@@ -41,7 +41,7 @@ const timeZone = (fallback: string) =>
   nonEmpty
     .refine(isTimeZone, {
       error: (issue) =>
-        `невідомий часовий пояс «${String(issue.input)}» (потрібна IANA-назва, напр. Europe/Kyiv або UTC)`,
+        `unknown time zone "${String(issue.input)}" (an IANA name is required, e.g. Europe/Kyiv or UTC)`,
     })
     .default(fallback);
 
@@ -51,9 +51,9 @@ const EnvSchema = z.object({
     .string()
     .regex(
       /^\$argon2(id|i|d)\$/,
-      'має бути argon2-хеш (почати з $argon2id$; перевір екранування $ в .env/compose)',
+      'must be an argon2 hash (starting with $argon2id$; check the escaping of $ in .env/compose)',
     ),
-  SESSION_SECRET: z.string().regex(/^[0-9a-fA-F]{64}$/, 'має бути 64 hex-символи'),
+  SESSION_SECRET: z.string().regex(/^[0-9a-fA-F]{64}$/, 'must be 64 hex characters'),
   DASHBOARD_ORIGINS: nonEmpty,
   DOCKER_URL: nonEmpty.default('http://127.0.0.1:2375'),
   RCON_HOST: nonEmpty.default('127.0.0.1'),
@@ -78,14 +78,14 @@ export function loadConfig(env: NodeJS.ProcessEnv): Config {
   const parsed = EnvSchema.safeParse(cleaned);
   if (!parsed.success) {
     const lines = parsed.error.issues.map((i) => `  ${i.path.join('.')}: ${i.message}`);
-    throw new Error(`Невалідна конфігурація:\n${lines.join('\n')}`);
+    throw new Error(`Invalid configuration:\n${lines.join('\n')}`);
   }
   const e = parsed.data;
   const origins = e.DASHBOARD_ORIGINS.split(',')
     .map((o) => o.trim())
     .filter(Boolean);
   if (origins.length === 0) {
-    throw new Error('Невалідна конфігурація:\n  DASHBOARD_ORIGINS: потрібен хоча б один origin');
+    throw new Error('Invalid configuration:\n  DASHBOARD_ORIGINS: at least one origin is required');
   }
   return {
     port: e.PORT,

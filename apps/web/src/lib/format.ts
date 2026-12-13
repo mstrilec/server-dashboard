@@ -52,15 +52,6 @@ export function formatRate(bps: number): string {
   return `${v.toFixed(1)} ${RATE_UNITS[i]}`;
 }
 
-/** 1 контейнер, 3 контейнери, 5 контейнерів. */
-export function plural(n: number, one: string, few: string, many: string): string {
-  const d = n % 10;
-  const dd = n % 100;
-  if (d === 1 && dd !== 11) return one;
-  if (d >= 2 && d <= 4 && (dd < 12 || dd > 14)) return few;
-  return many;
-}
-
 /** Played time: 51600 → '14 h 20 min', 7500 → '2 h 05 min', 2700 → '45 min', 10800 → '3 h'; minutes floored. */
 export function formatDuration(sec: number): string {
   const s = Number.isFinite(sec) ? Math.max(0, Math.floor(sec)) : 0;

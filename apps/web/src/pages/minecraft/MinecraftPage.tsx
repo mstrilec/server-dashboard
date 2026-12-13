@@ -22,20 +22,20 @@ function NotCreated() {
   return (
     <div className="flex flex-col gap-3 rounded-md bg-bg2 px-3.5 py-3 text-[13px] text-sub">
       <p>
-        Без контейнера панель не може запустити сервер. Створи його один раз на сервері, далі запуск
-        і зупинка будуть тут:
+        Without the container the panel cannot start the server. Create it once on the server, then
+        start and stop will be here:
       </p>
       <pre className="font-mono text-[12.5px] break-all whitespace-pre-wrap text-ac">
         cd ~/server-dashboard/deploy/minecraft && docker compose up -d
       </pre>
-      <p className="text-mut">Зупиняй через панель або docker compose stop, а не down.</p>
+      <p className="text-mut">Stop it from the panel or with docker compose stop, not down.</p>
     </div>
   );
 }
 
 const RCON_HINT: Record<NonNullable<McState['rconProblem']>, string> = {
-  auth: 'RCON відхилив пароль. Перевір rcon.password у server.properties і RCON_PASSWORD у deploy/.env та deploy/minecraft/.env',
-  slow: 'Сервер стартує вже понад 5 хвилин, а RCON не відповідає. Перевір enable-rcon і rcon.port у server.properties або журнал контейнера',
+  auth: 'RCON rejected the password. Check rcon.password in server.properties and RCON_PASSWORD in deploy/.env and deploy/minecraft/.env',
+  slow: 'The server has been starting for over 5 minutes and RCON is not responding. Check enable-rcon and rcon.port in server.properties, or the container log',
 };
 
 /**
@@ -82,7 +82,7 @@ export function MinecraftPage() {
         {mc ? (
           <McHeader mc={mc} pending={pending} onAction={act} phone={!desktop} />
         ) : (
-          <p className="text-[13px] text-sub">Чекаю на стан сервера…</p>
+          <p className="text-[13px] text-sub">Waiting for the server state…</p>
         )}
       </Window>
       <PlayersList
@@ -98,14 +98,14 @@ export function MinecraftPage() {
         className="lg:col-span-4 lg:col-start-9 lg:row-span-2 lg:row-start-1"
       />
       {world && (
-        <Window title="світ" index={3} className="lg:col-span-4 lg:col-start-9 lg:row-start-3">
+        <Window title="world" index={3} className="lg:col-span-4 lg:col-start-9 lg:row-start-3">
           <div className="flex items-center gap-3">
             <Sky world={world} />
             <p className="text-[13px] text-sub">{worldLabel(world)}</p>
           </div>
         </Window>
       )}
-      <Window title="консоль" index={4} className="lg:col-span-8 lg:row-span-3 lg:row-start-2">
+      <Window title="console" index={4} className="lg:col-span-8 lg:row-span-3 lg:row-start-2">
         <div className="flex flex-col gap-3">{consoleArea}</div>
       </Window>
       <TeleportForm

@@ -32,14 +32,14 @@ export function formatCountdown(ms: number): string {
   return `${pad2(Math.floor(s / 3600))}:${pad2(Math.floor((s % 3600) / 60))}:${pad2(s % 60)}`;
 }
 
-/** 'через 11 год 35 хв'; at least 'через 1 хв' until it is due, then 'зараз'. */
+/** 'in 11 h 35 min'; at least 'in 1 min' until it is due, then 'now'. */
 export function formatIn(ms: number): string {
-  if (ms <= 0) return 'зараз';
+  if (ms <= 0) return 'now';
   const min = Math.max(1, Math.floor(ms / 60_000));
   const h = Math.floor(min / 60);
   const m = min % 60;
-  if (h === 0) return `через ${m} хв`;
-  return m > 0 ? `через ${h} год ${m} хв` : `через ${h} год`;
+  if (h === 0) return `in ${m} min`;
+  return m > 0 ? `in ${h} h ${m} min` : `in ${h} h`;
 }
 
 /** 'HH:MM' minus `minutes`, wrapping over midnight: ('00:03', 5) → '23:58'. */

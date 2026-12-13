@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-/** Ковзні 7 / 30 днів до зараз, або весь час. */
+/** Rolling 7 / 30 days up to now, or all time. */
 export const HistoryRangeSchema = z.enum(['week', 'month', 'all']);
 export type HistoryRange = z.infer<typeof HistoryRangeSchema>;
 
@@ -12,7 +12,7 @@ export const PlayerTotalSchema = z.object({
 });
 export type PlayerTotal = z.infer<typeof PlayerTotalSchema>;
 
-/** `day` — YYYY-MM-DD за Києвом. */
+/** `day` — YYYY-MM-DD in Kyiv time. */
 export const ActivityDaySchema = z.object({
   day: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
   seconds: z.number(),

@@ -25,13 +25,13 @@ function readHidden(prompt: string): Promise<string> {
           leftover = text.slice(i + 1).replace(/^\n/, '');
           return done();
         }
-        if (ch === '\u0003') return done(new Error('Скасовано'));
+        if (ch === '\u0003') return done(new Error('Cancelled'));
         if (ch === '\u007f' || ch === '\b') buf = buf.slice(0, -1);
         else buf += ch;
       }
     };
     const onData = (chunk: Buffer) => feed(chunk.toString('utf8'));
-    const onEnd = () => done(new Error('Немає вводу'));
+    const onEnd = () => done(new Error('No input'));
     if (leftover) {
       const pending = leftover;
       leftover = '';
@@ -46,10 +46,10 @@ function readHidden(prompt: string): Promise<string> {
 }
 
 async function main() {
-  const first = await readHidden('Пароль: ');
-  if (first.length < 8) throw new Error('Пароль закороткий (мінімум 8 символів)');
-  const second = await readHidden('Ще раз: ');
-  if (first !== second) throw new Error('Паролі не збігаються');
+  const first = await readHidden('Password: ');
+  if (first.length < 8) throw new Error('Password too short (minimum 8 characters)');
+  const second = await readHidden('Repeat: ');
+  if (first !== second) throw new Error('Passwords do not match');
   // Only the hash goes to stdout so it can be piped or copied cleanly.
   process.stdout.write(`${await hashPassword(first)}\n`);
 }

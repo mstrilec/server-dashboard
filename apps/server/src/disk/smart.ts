@@ -6,7 +6,7 @@ type Readable = Extract<SmartReport, { readable: true }>;
 const UNREADABLE: SmartReport = {
   configured: true,
   readable: false,
-  error: 'звіт не читається',
+  error: 'report unreadable',
 };
 const STALE_MS = 3 * 3600_000;
 /** NVMe "data units" are thousands of 512-byte blocks. */
@@ -24,7 +24,7 @@ export function healthOf(r: Omit<Readable, 'health'>): SmartHealth {
   return 'good';
 }
 
-/** Never throws: a half-written, invalid or NVMe-less file is just «не читається». */
+/** Never throws: a half-written, invalid or NVMe-less file is just "unreadable". */
 export function parseSmart(raw: string, mtimeMs: number, now: number): SmartReport {
   let json: unknown;
   try {

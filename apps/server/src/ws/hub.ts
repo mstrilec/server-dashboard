@@ -102,7 +102,7 @@ export class Hub {
           if (!isAllowedOrigin(request.headers.origin, origins)) {
             return reply
               .code(403)
-              .send({ error: 'bad_origin', message: 'Запит з недозволеного джерела' });
+              .send({ error: 'bad_origin', message: 'Request from a disallowed origin' });
           }
         },
       },
@@ -111,7 +111,7 @@ export class Hub {
         socket.on('message', (raw) => {
           void this.onMessage(socket, raw).catch((err: unknown) => {
             app.log.warn({ err }, 'ws message handler failed');
-            this.send(socket, { type: 'error', message: 'Внутрішня помилка' });
+            this.send(socket, { type: 'error', message: 'Internal error' });
           });
         });
         const drop = () => this.dropSocket(socket);
@@ -150,7 +150,7 @@ export class Hub {
     }
     const parsed = ClientMessageSchema.safeParse(json);
     if (!parsed.success) {
-      this.send(socket, { type: 'error', message: 'Невідоме повідомлення' });
+      this.send(socket, { type: 'error', message: 'Unknown message' });
       return;
     }
     const { type, channel } = parsed.data;
@@ -216,13 +216,13 @@ export class Hub {
       if (!mine.has(channel) || !this.subs.has(socket)) return; // unsubscribed / closed meanwhile
       if (lookupError || !found) {
         mine.delete(channel);
-        const message = lookupError?.message ?? 'Контейнер не знайдено';
+        const message = lookupError?.message ?? 'Container not found';
         this.send(socket, { type: 'error', message, channel });
         return;
       }
       this.joinFeed(socket, id);
     } else {
-      this.send(socket, { type: 'error', message: 'Невідоме повідомлення' });
+      this.send(socket, { type: 'error', message: 'Unknown message' });
     }
   }
 
@@ -332,7 +332,7 @@ export class Hub {
           this.subs.get(s)?.delete(`logs:${id}`);
           this.send(s, {
             type: 'error',
-            message: 'Не вдалося отримати логи',
+            message: 'Could not fetch logs',
             channel: `logs:${id}`,
           });
         }

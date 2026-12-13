@@ -1,7 +1,7 @@
 import { z } from 'zod';
 import { RestartResultSchema } from './history.js';
 
-/** Нічний перезапуск Minecraft: увімкнено + час `HH:MM` за Києвом. */
+/** Nightly Minecraft restart: enabled + the `HH:MM` time in Kyiv time. */
 export const ScheduleSettingsSchema = z.object({
   enabled: z.boolean(),
   time: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),

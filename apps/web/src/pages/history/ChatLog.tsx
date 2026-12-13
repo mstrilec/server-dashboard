@@ -42,9 +42,9 @@ export function ChatLog({
   const messages = chat.data?.pages.flat() ?? [];
 
   let body;
-  if (chat.isPending) body = <p className="text-[13px] text-mut">завантажую…</p>;
+  if (chat.isPending) body = <p className="text-[13px] text-mut">loading…</p>;
   else if (chat.isError) body = <ErrorNotice>{chat.error.message}</ErrorNotice>;
-  else if (messages.length === 0) body = <p className="text-[13px] text-mut">повідомлень немає</p>;
+  else if (messages.length === 0) body = <p className="text-[13px] text-mut">no messages</p>;
   else
     body = (
       <div className="flex flex-col gap-2">
@@ -75,7 +75,7 @@ export function ChatLog({
             disabled={chat.isFetchingNextPage}
             onClick={() => void chat.fetchNextPage()}
           >
-            ще
+            more
           </Button>
         )}
       </div>
@@ -83,7 +83,7 @@ export function ChatLog({
 
   return (
     <Window
-      title="чат"
+      title="chat"
       actions={day && <DayChip day={day} onClear={onClearDay} />}
       index={index}
       className={className}
@@ -92,20 +92,20 @@ export function ChatLog({
         <div className="flex flex-col gap-2 sm:flex-row">
           <Input
             type="search"
-            aria-label="пошук у чаті"
-            placeholder="пошук у чаті"
+            aria-label="search chat"
+            placeholder="search chat"
             value={search}
             maxLength={100}
             onChange={(e) => setSearch(e.target.value)}
             autoComplete="off"
           />
           <select
-            aria-label="гравець"
+            aria-label="player"
             value={player}
             onChange={(e) => setPlayer(e.target.value)}
             className="h-9 min-w-0 rounded-md border border-line bg-bg2 px-2 text-[13px] text-tx transition-colors duration-150 hover:border-mut touch:h-11 sm:w-40"
           >
-            <option value="">усі гравці</option>
+            <option value="">all players</option>
             {players.map((p) => (
               <option key={p.player} value={p.player}>
                 {p.player}
