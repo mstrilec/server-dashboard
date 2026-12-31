@@ -4,7 +4,7 @@ name: minecraft
 
 services:
   minecraft:
-    image: itzg/minecraft-server:2026.12.0-java21
+    image: itzg/minecraft-server:2026.12.1-java21
     labels:
       dashboard.kind: minecraft
     tty: true
